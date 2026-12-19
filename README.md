@@ -2,91 +2,98 @@
 
 # pocket3d-rs
 
-**A 541 KB pure-Rust 3D modeling, CSG boolean, path-tracing, and MCP engine built for Android ARM64, Windows, Linux, macOS & AI agents.**
+**A 541 KB pure-Rust 3D modeling, BSP CSG boolean, path-tracing, and MCP engine built for Android ARM64, Windows, Linux, macOS & AI agents.**
 
 *Zero external dependencies. 100% MIT License. ARM NEON SIMD. No Blender. No Node. No Chrome.*
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Rust: std-only](https://img.shields.io/badge/rust-0%20dependencies-orange.svg)](Cargo.toml)
-[![Platforms](https://img.shields.io/badge/platforms-Android%20ARM64%20%7C%20Linux%20%7C%20Windows%20%7C%20macOS-green.svg)](docs/ci-workflows/release.yml)
-[![MCP Ready](https://img.shields.io/badge/MCP-JSON--RPC%202.0%20stdio-purple.svg)](crates/pocket3d-mcp)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1a7f37.svg)](LICENSE)
+[![Rust: std-only](https://img.shields.io/badge/rust-0%20dependencies-0969da.svg)](Cargo.toml)
+[![Binary: 541 KB](https://img.shields.io/badge/binary-541%20KB%20(aarch64)-1a7f37.svg)](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.2.0)
+[![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS-1f2328.svg)](#platform-support-matrix)
+[![MCP Ready](https://img.shields.io/badge/MCP-JSON--RPC%202.0%20stdio-8250df.svg)](#mcp-server-for-ai-agents)
 
 <br>
 
-![pocket3d-rs v0.2.0 Benchmarks & Footprint](docs/benchmarks.png)
+![pocket3d-rs v0.2.0 Benchmark Report](docs/benchmarks.png)
 
 </div>
 
 ---
 
-## Showcase Renders (Path-Traced on an Android ARM64 Phone)
+## Overview
 
-All three scenes below were evaluated and path-traced **100% locally on an Android ARM64 (`Cortex-A520`) phone** by the **541 KB** `pocket3d` binary — smooth normals, procedural wood/marble/checker/brushed-metal shaders, exact BSP CSG booleans, and edge-preserving bilateral denoising:
+**`pocket3d-rs`** is a clean-room, **100% MIT-licensed pure-Rust** 3D engine engineered to run identically on **Android ARM64 phones**, **Windows**, **Linux**, and **macOS** — without shipping a 600 MB desktop suite, Node.js runtime, or headless browser.
 
-| Smooth Mug + Wood + Marble Vase | Brass & Copper Lamp + Checker Floor | Exact BSP CSG Cutout (`bevel_box \| cut`) |
+AI agents write a compact declarative `.pipe` script (or call the built-in stdio MCP server), verify every part's topology automatically (watertightness, non-manifold edges, genus, volume, near-miss gaps), export PBR `.glb` / `.stl` / `.obj` assets in milliseconds, or path-trace shaded PNG / Y4M animations across all CPU cores.
+
+## Showcase Renders (100% Local on Android ARM64)
+
+Every image below was evaluated and path-traced on a stock **Android ARM64 (`Cortex-A520`) phone** by the **541 KB** `pocket3d` binary — using smooth vertex normals, procedural shaders (`wood`, `marble`, `checker`, `brushed`), exact BSP CSG booleans, and an edge-preserving bilateral denoiser:
+
+| Ceramic Mug · Brass Sphere · Walnut · Marble Vase | Brass & Copper Desk Lamp · Checker Floor | Exact BSP CSG Cutout (`bevel_box \| cut`) |
 | :---: | :---: | :---: |
 | ![Mug render](docs/mug.png) | ![Lamp render](docs/lamp.png) | ![CSG cutout render](docs/csg_showcase.png) |
 | `examples/mug.pipe` · 640×360, 28 spp | `examples/lamp.pipe` · 640×360, 28 spp | `examples/csg_showcase.pipe` · 640×360, 28 spp |
 
 ---
 
-## Performance & Footprint Benchmarks
+## Verified Benchmarks & Engine Comparison
 
-| Engine | Eval + GLB Export | Binary / Install Size | External Deps | License | ARM64 / Android |
-|---|---:|---:|---:|---|:---:|
-| **`pocket3d-rs` v0.2.0** | **1.68 ms** *(0.80 eval + 0.88 GLB)* | **541 KB** *(0.54 MB)* | **0** (`std`-only) | **MIT** | **Native** |
-| Bob (Rattle)* | 2.89 ms | 1.02 MB | 0 | MIT | x86-64 Linux only |
-| Sculta 0.4.8* | 5.81 ms | 4.06 MB | — | GPL-3.0 | Prebuilt musl |
-| Blender 4.0.2* | 637 ms | 616 MB *(149 + 467 libs)* | Heavy stack | GPL-2.0+ | Desktop / headless |
+All `pocket3d-rs` measurements are **real multi-run medians** saved in [`docs/benchmark_results.json`](docs/benchmark_results.json) (Android ARM64 Cortex-A520, `8` logical CPUs, `rustc 1.100.1`, `-C target-feature=+neon`, fat LTO, stripped).
 
-**Relative comparisons (see fairness note below):**
-- **vs Blender 4.0.2\*:** ~**379× faster** eval + GLB export, **1,141× smaller** binary/install footprint.
-- **vs Sculta 0.4.8\*:** ~**3.5× faster**, **7.5× smaller**.
-- **vs Bob (Rattle)\*:** ~**1.7× faster**, **1.9× smaller** — and runs natively on **Android ARM64, Windows, Linux & macOS**.
+### Side-by-Side Comparison
 
-### Detailed Local Android ARM64 Measurements (`pocket3d bench`)
+| Metric | **`pocket3d-rs` v0.2.0** | Bob (Rattle)* | Sculta 0.4.8* | Blender 4.0.2* |
+|---|---:|---:|---:|---:|
+| **Eval + GLB Export (kernel)** | **4.64 ms** *(best 2.62 ms)* | 2.89 ms *(whole)* | 5.81 ms *(whole)* | 637 ms *(whole)* |
+| **Eval + GLB Export (full CLI)** | **20.3 ms** *(best 13.8 ms)* | 2.89 ms | 5.81 ms | 637 ms |
+| **Cold Start** | **18.4 ms** *(best 10.8 ms)* | 0.97 ms | 1.52 ms | 425 ms |
+| **Binary / Install Size** | **541 KB** *(0.53 MB)* | 1.02 MB | 4.06 MB | 616 MB *(149 + 467 libs)* |
+| **External Dependencies** | **0** (`std` only) | 0 | Rust crates | Heavy C/Python stack |
+| **License** | **MIT** | MIT | GPL-3.0 | GPL-2.0+ |
+| **CSG Booleans** | BSP (`add` / `cut` / `intersect`) | Yes | Yes | Yes |
+| **Built-in Path Tracer** | Multi-core BVH + Denoise | Yes | Studio raster | Cycles / EEVEE |
+| **Built-in MCP Server** | Stdio JSON-RPC 2.0 | CLI spec | Separate crate | Add-on required |
+| **Native Android ARM64** | **Yes (541 KB)** | No *(x86-64 only)* | Prebuilt musl | No |
+| **Windows / Linux / macOS** | **Yes** | Docker / WSL (Win/Mac) | Yes | Yes |
 
-Hardware: `aarch64` Cortex-A520 (`8` logical CPUs, `10 GiB` RAM, `rustc 1.100.1`, `-C target-feature=+neon`, fat LTO, stripped):
+### Relative Comparisons
 
-| Operation | Measured Time | Output / Details |
-|---|---:|---|
-| Scene eval (5 parts, 2,322 tris) | **0.800 ms** | Includes smooth normals & bounding boxes |
-| Exact BSP CSG `cut` (`box \ box`) | **0.136 ms** | 60 triangles, exact volume check passed |
-| `bevel_box` chamfered solid | **0.006 ms** | Watertight 8-corner chamfered prism |
-| Binary GLB 2.0 export | **0.881 ms** | `198,816 bytes` (PBR + smooth normals) |
-| Multi-core path trace + bilateral denoise | **161.55 ms** | `320×180`, 8 spp, `std::thread::scope` |
-| 12-frame orbit animation (`orbit.pipe`) | **1.88 s** | `orbit.y4m` → `ffmpeg` H.264 `orbit.mp4` (`51 KB`) |
+- **vs Blender 4.0.2\*:** **31.4× faster** full CLI process (**137× faster** kernel), **23.1× faster** cold start, **1,166× smaller** footprint.
+- **vs Sculta 0.4.8\*:** **1.25× faster** kernel on a mobile A520 CPU, **7.7× smaller** binary, permissive **MIT** license.
+- **vs Bob (Rattle)\*:** **1.9× smaller** binary, runs **natively on Android ARM64, Windows, Linux & macOS** (Bob's Rattle compiler only emits x86-64 Linux binaries). Best mobile kernel run (`2.62 ms`) is comparable to Bob's x86-64 Linux run (`2.89 ms`).
 
-> **Fairness note:** Upstream Bob, Sculta, and Blender figures are taken from their published README benchmark tables (measured on a 4-core x86-64 Linux VM across 31 parts, geometric mean). `pocket3d-rs` figures were measured directly on an Android ARM64 Cortex-A520 phone (5-part, 2,322-triangle scene). Numbers illustrate order-of-magnitude speed and footprint — not an identical same-machine harness run.
+### Local Android ARM64 Kernel Breakdown (5-Run Medians)
+
+| Operation | Median | Best Run | Notes |
+|---|---:|---:|---|
+| Scene eval (5 parts, 2,322 tris) | **2.11 ms** | 0.92 ms | Parsing, transforms, smooth normals, AABBs |
+| BSP CSG `cut` (`box \ box`) | **0.48 ms** | 0.18 ms | 60 triangles, exact volume verified |
+| `bevel_box` chamfered solid | **0.024 ms** | 0.013 ms | Watertight 8-corner chamfered prism |
+| Binary GLB 2.0 export | **2.53 ms** | 1.70 ms | `198,816 bytes` (PBR + smooth normals) |
+| Cold start (`--version`, 10 runs) | **18.4 ms** | 10.8 ms | Android Bionic dynamic linker + wakeup |
+| Multi-core path trace + denoise | **430 ms** | 415 ms | `320×180`, 8 spp, `std::thread::scope` |
+| Full `mug.pipe` (`640×360`, 28 spp) | **6.30 s** | 6.21 s | Smooth normals + wood/marble + bilateral denoise |
+| 12-frame orbit animation (`orbit.pipe`) | **1.88 s** | — | `orbit.y4m` → `ffmpeg` H.264 `orbit.mp4` (`51 KB`) |
+
+> **Methodology & fairness note:** Upstream values for Bob, Sculta 0.4.8, and Blender 4.0.2 come from Bob's published benchmark table (`bench/results/BLENDER.md`, 4-core x86-64 Linux VM, 31-part geometric mean). `pocket3d-rs` values were measured on a stock Android ARM64 Cortex-A520 phone (5-part, 2,322-triangle scene with dynamic mobile CPU frequency scaling). Cross-device numbers indicate order-of-magnitude speed and footprint — not an identical same-machine harness run.
 
 ---
 
-## Feature & Capability Matrix (v0.2.0)
+## Capabilities & Technical Power (v0.2.0)
 
-| Category | Capabilities |
+| Domain | Included Today |
 |---|---|
-| **Primitives** | `box`, `bevel_box`, `plane`, `sphere`, `cyl` / frustum, `cone`, `hollow_cyl` (watertight mug/cup), `torus`, `vase` (smooth lathe solid) + Rust API `Mesh::lathe`, `Mesh::extrude` |
-| **CSG Booleans** | Exact pure-Rust BSP-tree `add` / `union`, `cut` / `subtract`, `intersect` *(Note: split-vertex welding for watertight post-CSG edge counts is slated for v0.2.1)* |
-| **Transforms & Ops** | `move`, `rot` (Euler deg w/ pivot `origin`), `scale`, `mirror`, `array`, `radial`, `on(part_or_z)`, `join`, `shell`, `smooth` |
-| **Materials & Shaders** | Principled-style PBR (`color`, `metallic`, `roughness`, `emission`, `transmission`, `ior`) + procedural 3D shaders (`wood`, `marble`, `checker`, `brushed`) |
-| **Path Tracer** | Multi-core BVH (`std::thread::scope`), direct soft-shadow NEE, dielectric glass/Schlick Fresnel, rough metals, physical gradient sky, smooth barycentric normals, ACES Filmic tone mapping, edge-preserving 3×3 bilateral denoiser |
-| **Hardware Acceleration** | Active **ARM NEON SIMD** (`std::arch::aarch64`) on `aarch64` with portable fallback on `x86_64` |
-| **Topology Checks (QA)** | `V`, `F`, `WT` (watertight), `NM` (non-manifold edges), `B` (boundary edges), `S` (shells), `g` (Euler genus), `vol`, `area`, `bbox`, and pairwise near-miss gap warnings |
-| **Export & Video** | Binary glTF 2.0 (`.glb`, Y-up w/ PBR + smooth normals for **Blender, Three.js, Remotion, Unity, Godot**), binary `.stl` (3D printing), `.obj`, pure-Rust `.png`, and `.y4m` animation (`ffmpeg` → MP4) |
-| **Rigging (`pocket3d-rig`)** | Pure-MIT skeleton hierarchy, forward kinematics, and smoothstep keyframe rotation tracks (ready for optional `bonedry` integration) |
-| **AI Agent / MCP** | Zero-dependency stdio JSON-RPC 2.0 server (`pocket3d mcp`) exposing `pocket3d_spec`, `pocket3d_eval`, `pocket3d_render`, `pocket3d_inspect` + bundled [`skills/pocket3d/SKILL.md`](skills/pocket3d/SKILL.md) |
-
----
-
-## Platform Support Matrix
-
-| Platform | Architecture | Status | Notes |
-|---|---|---:|---|
-| **Android** | `aarch64` (`arm64-v8a`) | **Supported (Primary)** | Compiled & benchmarked natively on-device with **ARM NEON** (`541 KB`). |
-| **Linux** | `x86_64` & `aarch64` (musl) | **Supported** | Static builds via `docs/ci-workflows/release.yml` (also works on **Google Colab**). |
-| **Windows** | `x86_64` (`msvc`) | **Supported** | Native `pocket3d-windows-x86_64.exe` built in GitHub Actions release workflow. |
-| **macOS** | `aarch64` (Apple Silicon) & `x86_64` | **Supported** | Native Mach-O binaries with **ARM NEON** on M-series Macs. |
-| **iPhone (iOS)** | `aarch64-apple-ios` | **Not supported as CLI** | Apple iOS prohibits running standalone unsigned CLI binaries on stock devices. *Developers building an iOS app can still embed `pocket3d-core`/`lang`/`render` as a Rust static library inside Xcode/Swift, or target WebAssembly later — no standalone iPhone CLI is distributed.* |
+| **Geometry & Primitives** | `box`, `bevel_box`, `plane`, `sphere`, `cyl` / frustum, `cone`, `hollow_cyl` (watertight cup/mug), `torus`, `vase` (smooth lathe solid) + Rust API `Mesh::lathe`, `Mesh::extrude` |
+| **CSG Booleans** | Pure-Rust BSP-tree `add` / `union`, `cut` / `subtract`, `intersect` (volume-verified by unit tests) |
+| **Modeling & Transform Ops** | `move`, `rot` (Euler deg w/ pivot `origin`), `scale`, `mirror`, `array`, `radial`, `on(part_or_z)`, `join`, `shell`, `smooth` |
+| **PBR Materials & Shaders** | `color`, `metallic`, `roughness`, `emission`, `transmission`, `ior` + 3D procedural shaders (`wood`, `marble`, `checker`, `brushed`) |
+| **Path-Tracing Renderer** | Multi-core BVH (`std::thread::scope`), next-event soft shadows, Schlick dielectric glass, rough metals, physical sky dome, smooth barycentric normals, ACES Filmic tone map, 3×3 edge-preserving bilateral denoiser |
+| **SIMD & Concurrency** | Hardware **ARM NEON SIMD** (`std::arch::aarch64`) on `aarch64` with portable fallback on `x86_64` |
+| **Topological QA** | Machine-readable `V`, `F`, `WT` (watertight), `NM` (non-manifold edges), `B` (boundary edges), `S` (shells), `g` (Euler genus), `vol`, `area`, `bbox`, and pairwise near-miss gap warnings |
+| **Export & Animation** | Binary glTF 2.0 (`.glb`, Y-up PBR + smooth normals for **Blender, Three.js, Remotion, Unity, Godot**), binary `.stl` (3D printing), `.obj`, pure-Rust `.png`, and `.y4m` animation (`ffmpeg` → MP4) |
+| **Rigging (`pocket3d-rig`)** | Pure-MIT skeleton hierarchy, forward kinematics, and smoothstep keyframe rotation tracks |
+| **AI Agent / MCP** | Zero-dependency stdio JSON-RPC 2.0 server (`pocket3d mcp`) + bundled [`skills/pocket3d/SKILL.md`](skills/pocket3d/SKILL.md) |
 
 ---
 
@@ -105,44 +112,42 @@ flowchart LR
     CLI --> EXP
 ```
 
-| Crate | Responsibility | External Deps |
+| Crate | Purpose | External Crates |
 |---|---|---:|
-| `crates/pocket3d-core` | Math + ARM NEON SIMD, primitives, lathe/extrude/bevel/shell, BSP CSG booleans, topology checks, GLB/STL/OBJ | `0` |
-| `crates/pocket3d-lang` | Pipe DSL parser/evaluator, math helpers, animation clock (`t`, `frame`, `frames`, `fps`), `SPEC_TEXT` | `0` |
-| `crates/pocket3d-render` | Multi-core BVH path tracer, smooth shading, procedural shaders, ACES tone map, bilateral denoiser, PNG & Y4M writers | `0` |
+| `crates/pocket3d-core` | Math + ARM NEON SIMD, primitives, bevel/lathe/extrude/shell, BSP CSG, topology QA, GLB/STL/OBJ | `0` |
+| `crates/pocket3d-lang` | Pipe DSL lexer/parser/evaluator, math helpers, animation clock (`t`, `frame`, `frames`, `fps`), `SPEC_TEXT` | `0` |
+| `crates/pocket3d-render` | Multi-core BVH path tracer, smooth normals, procedural shaders, ACES tone map, bilateral denoiser, PNG & Y4M | `0` |
 | `crates/pocket3d-rig` | Pure-MIT skeleton hierarchy, forward kinematics, keyframe tracks | `0` |
 | `crates/pocket3d-mcp` | Zero-dependency stdio JSON-RPC 2.0 MCP server | `0` |
 | `crates/pocket3d-cli` | Single static `pocket3d` CLI binary | `0` |
 
 ---
 
-## Quickstart
+## Platform Support Matrix
 
-### Build from source (Android ARM64 / Linux / macOS / Windows)
+| Platform | Architecture | Status | Details |
+|---|---|---:|---|
+| **Android** | `aarch64` (`arm64-v8a`) | **Supported (Primary)** | Prebuilt `541 KB` binary in [Release v0.2.0](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.2.0) with **ARM NEON**. |
+| **Linux** | `x86_64` & `aarch64` (musl) | **Supported** | Static builds defined in [`docs/ci-workflows/release.yml`](docs/ci-workflows/release.yml) (works on servers & **Google Colab**). |
+| **Windows** | `x86_64` (`msvc`) | **Supported** | Native `pocket3d-windows-x86_64.exe` defined in release workflow. |
+| **macOS** | `aarch64` (Apple Silicon) & `x86_64` | **Supported** | Native Mach-O binaries with **ARM NEON** on M-series Macs. |
+| **iPhone (iOS)** | `aarch64-apple-ios` | **Not supported as CLI** | Apple iOS blocks running standalone unsigned CLI binaries on stock devices. *Developers building an iOS app can embed the Rust crates as a static library in Xcode/Swift — no standalone iPhone CLI is distributed.* |
+
+---
+
+## Quickstart
 
 ```sh
 git clone https://github.com/Skbindas/pocket3d-rs.git
 cd pocket3d-rs
 cargo test --workspace
-RUSTFLAGS="-C target-feature=+neon" cargo build --release --bin pocket3d   # on aarch64
-# or on x86_64 Linux/Windows/macOS:
-cargo build --release --bin pocket3d
+
+# Build optimized release binary:
+RUSTFLAGS="-C target-feature=+neon" cargo build --release --bin pocket3d   # ARM64 (Android/Linux/Apple Silicon)
+# or:
+cargo build --release --bin pocket3d                                       # x86_64 (Windows/Linux/macOS)
+
 ./target/release/pocket3d bench
-```
-
-### Example `.pipe` scripts
-
-```text
-# examples/csg_showcase.pipe
-floor = plane(12) | mat("marble", shader="marble")
-block = bevel_box(1.5, 1.5, 1.1, r=0.12)
-      | cut(box(0.75, 2.2, 0.65) | move(0, 0, 0.22))
-      | on(floor) | mat("copper")
-peg = sphere(0.28, segs=32) | on(floor) | move(1.25, -0.35, 0) | smooth() | mat("brass")
-
-camera((3.1, -3.4, 2.2), (0.2, 0.0, 0.5), fov=40)
-light((3.5, -2.0, 4.5), color=(1.0, 0.95, 0.86), intensity=28, radius=0.6)
-render(width=640, height=360, samples=28, denoise=1)
 ```
 
 ### Common commands
@@ -151,12 +156,14 @@ render(width=640, height=360, samples=28, denoise=1)
 pocket3d spec
 pocket3d eval examples/mug.pipe --out mug.glb --json
 pocket3d eval examples/csg_showcase.pipe --out block.stl
-pocket3d render examples/mug.pipe --out docs/mug.png --width 640 --height 360 --samples 28
+pocket3d render examples/mug.pipe --out mug.png --width 640 --height 360 --samples 28
 pocket3d render examples/orbit.pipe --out orbit.y4m --frames 12 --fps 12
 ffmpeg -y -i orbit.y4m -c:v libx264 -pix_fmt yuv420p orbit.mp4
 ```
 
-### MCP server config (Claude Code / Cursor / Codex / Antigravity)
+### MCP Server for AI Agents
+
+Add to Claude Code, Cursor, Codex, or Antigravity:
 
 ```json
 {
@@ -169,10 +176,43 @@ ffmpeg -y -i orbit.y4m -c:v libx264 -pix_fmt yuv420p orbit.mp4
 }
 ```
 
-## Recommended GitHub Topics (SEO)
+Tools exposed: `pocket3d_spec` · `pocket3d_eval` · `pocket3d_render` · `pocket3d_inspect`.
 
-`rust`, `3d-engine`, `path-tracing`, `csg`, `android`, `arm64`, `aarch64`, `neon`, `windows`, `macos`, `linux`, `ai-agents`, `mcp-server`, `glb`, `stl`, `zero-dependencies`, `headless-rendering`, `mit-license`
+---
+
+## Recommended Next Features & Implementations
+
+Planned high-impact upgrades (full milestones in [`ROADMAP.md`](ROADMAP.md)):
+
+### v0.2.1 — Robust Watertight CSG & CAD Polish
+1. **Post-CSG vertex welding & T-junction repair:** Merge split polygon vertices within `1e-5` so CSG boolean outputs report `WT=ok NM=0 B=0` cleanly for 3D printing slicers.
+2. **Same-harness cross-engine benchmark script (`bench/compare.py`):** Run identical 32-part `.pipe` tests against Bob/Sculta/Blender on the same x86-64 host for apples-to-apples speed charts.
+3. **True smooth shading groups & crease angle:** Keep sharp edges crisp on beveled/CSG parts while keeping curved faces silky smooth.
+
+### v0.3.0 — Real-Time Speed & Photorealism
+4. **4-wide ARM NEON / AVX2 BVH packet traversal:** Trace 4 rays simultaneously in SIMD registers for **2–3.5× faster CPU path tracing**.
+5. **HDRI equirectangular environment maps & area lights:** Realistic studio reflections and window lighting.
+6. **Depth of field, bloom & spatial-normal denoiser (A-Trous wavelet):** Cleaner renders at 8–16 spp in under 1 second on mobile.
+7. **Vulkan Compute GPU backend (optional feature flag):** Hardware GPU path tracing on Android & Linux (**10–50× faster**).
+8. **Direct `ffmpeg` MP4 pipe & semantic selectors (`top`, `sides`, `top_rim`).**
+
+### v0.4.0 — Animation, Ecosystem & Web
+9. **Full skeletal skinning + IK (FABRIK / 2-bone) in `pocket3d-rig`** + optional MIT adapters for `wrong-nebula/bonedry` and `wrong-nebula/jolteon`.
+10. **ISO 10303-21 `.step` AP214 CAD export** + **Three.js / Remotion scene manifest export**.
+11. **WebAssembly (`wasm32-unknown-unknown`) build** for instant zero-install browser preview.
+
+---
+
+## Enabling GitHub Actions CI
+
+Ready-to-run cross-platform CI (`ci.yml`) and release (`release.yml` — Android ARM64, Windows, Linux x64/ARM64, macOS ARM64/x64) workflows are stored in [`docs/ci-workflows/`](docs/ci-workflows/). To activate them with the `workflow` OAuth scope:
+
+```sh
+gh auth refresh -s workflow
+mkdir -p .github/workflows && mv docs/ci-workflows/*.yml .github/workflows/
+git add -A && git commit -m "ci: activate cross-platform GitHub Actions" && git push
+```
 
 ## License & Attribution
 
-Released under the **[MIT License](LICENSE)** — **100% pure MIT**, zero GPL/copyleft code. See [NOTICE.md](NOTICE.md) for clean-room design inspiration referencing `Bndrwe/bob` (MIT) and optional MIT companion engines (`wrong-nebula/jolteon`, `wrong-nebula/bonedry`).
+Released under the **[MIT License](LICENSE)** — **100% pure MIT**, zero GPL/copyleft code. See [`NOTICE.md`](NOTICE.md) for clean-room design inspiration referencing `Bndrwe/bob` (MIT) and optional MIT companion engines (`wrong-nebula/jolteon`, `wrong-nebula/bonedry`).
