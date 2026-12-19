@@ -1,0 +1,9 @@
+[package]
+name = "pocket3d-lang"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency pipe-style 3D scene DSL parser and evaluator for pocket3d-rs."
+
+[dependencies]
+pocket3d-core = { path = "../pocket3d-core" }

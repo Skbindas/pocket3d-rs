@@ -1,0 +1,10 @@
+# Smooth ceramic coffee mug on procedural walnut wood table + brass sphere
+table = box(6, 6, 0.2) | move(0, 0, -0.2) | mat("walnut", shader="wood")
+mug = hollow_cyl(0.42, 0.06, 0.96, segs=40) | on(table) | smooth() | mat("ceramic")
+handle = torus(0.24, 0.055, segs=28, minor_segs=16) | rot(90, 0, 0) | move(0.39, 0, 0.48) | smooth() | mat("ceramic")
+ornament = sphere(0.28, segs=32) | on(table) | move(-1.10, -0.35, 0) | smooth() | mat("brass")
+vase_obj = vase(0.22, 0.34, 0.16, 1.05, segs=32) | on(table) | move(1.20, 0.85, 0) | mat("marble", shader="marble")
+camera((2.5, -3.1, 1.78), (0.0, 0.1, 0.44), fov=40)
+light((3.4, -2.2, 4.2), color=(1.0, 0.95, 0.85), intensity=28, radius=0.6)
+sky(zenith=(0.16, 0.30, 0.64), horizon=(0.86, 0.88, 0.93), ground=(0.20, 0.18, 0.16))
+render(width=640, height=360, samples=28, denoise=1)

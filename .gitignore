@@ -1,0 +1,10 @@
+/target
+/*.png
+!docs/*.png
+*.glb
+*.stl
+*.obj
+*.y4m
+*.mp4
+*.gif
+.DS_Store

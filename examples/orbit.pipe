@@ -1,0 +1,8 @@
+# Orbiting camera animation (12 frames -> Y4M -> ffmpeg MP4)
+floor = plane(14) | mat("matte")
+core = sphere(0.45, segs=28) | on(floor) | mat("brass")
+ring = torus(0.85, 0.09, segs=32, minor_segs=14) | move(0, 0, 0.55) | rot(25 * sin(radians(360 * frame / frames)), 25 * cos(radians(360 * frame / frames)), 0, origin=(0, 0, 0.55)) | mat("glass")
+angle = radians(360 * frame / frames)
+camera((3.2 * sin(angle), -3.2 * cos(angle), 1.6), (0, 0, 0.5), fov=42)
+light((3.0, -3.0, 4.5), color=(1.0, 0.95, 0.88), intensity=28, radius=0.6)
+render(width=320, height=180, samples=6, frames=12, fps=12)

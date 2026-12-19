@@ -1,0 +1,10 @@
+[package]
+name = "pocket3d-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency multi-core BVH path tracer with physical sky, ACES tone mapping, PNG & Y4M writers."
+
+[dependencies]
+pocket3d-core = { path = "../pocket3d-core" }
+pocket3d-lang = { path = "../pocket3d-lang" }

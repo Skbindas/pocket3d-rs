@@ -1,0 +1,9 @@
+[package]
+name = "pocket3d-rig"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MIT rigging, skeleton hierarchy, forward kinematics, and keyframe animation scaffold for pocket3d-rs."
+
+[dependencies]
+pocket3d-core = { path = "../pocket3d-core" }

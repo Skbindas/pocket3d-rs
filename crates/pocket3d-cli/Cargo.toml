@@ -1,0 +1,16 @@
+[package]
+name = "pocket3d-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pocket-sized pure-Rust 3D modeling, path-tracing, and MCP engine for Android ARM64 & AI agents."
+
+[[bin]]
+name = "pocket3d"
+path = "src/main.rs"
+
+[dependencies]
+pocket3d-core = { path = "../pocket3d-core" }
+pocket3d-lang = { path = "../pocket3d-lang" }
+pocket3d-render = { path = "../pocket3d-render" }
+pocket3d-mcp = { path = "../pocket3d-mcp" }

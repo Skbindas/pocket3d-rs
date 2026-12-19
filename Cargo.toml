@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/pocket3d-core",
+    "crates/pocket3d-lang",
+    "crates/pocket3d-render",
+    "crates/pocket3d-rig",
+    "crates/pocket3d-mcp",
+    "crates/pocket3d-cli",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[profile.minsize]
+inherits = "release"
+opt-level = "z"
