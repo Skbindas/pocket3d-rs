@@ -148,6 +148,9 @@ pub struct Part {
     pub mesh: Mesh,
     pub material: Material,
     pub smooth: bool,
+    /// Crease angle in degrees (default 180 = full smooth when `smooth == true`;
+    /// e.g. 45 keeps beveled/CSG corners crisp while rounding curved faces).
+    pub crease_deg: f64,
 }
 
 impl Part {
@@ -157,6 +160,7 @@ impl Part {
             mesh,
             material: Material::default(),
             smooth: false,
+            crease_deg: 180.0,
         }
     }
 }
@@ -491,6 +495,41 @@ impl Mesh {
             *n = if nn.len_sq() > 1e-8 { nn } else { Vec3::Z };
         }
         norms
+    }
+
+    /// Compute per-face-corner normals respecting a sharp crease angle in degrees.
+    /// Edges sharper than `crease_deg` stay crisp; gentler curves blend smoothly.
+    pub fn compute_crease_normals(&self, crease_deg: f64) -> Vec<[Vec3; 3]> {
+        let cos_thresh = crease_deg.clamp(0.0, 180.0).to_radians().cos();
+        let face_cross: Vec<Vec3> = self.faces.iter().map(|&f| self.tri_cross(f)).collect();
+        let face_unit: Vec<Vec3> = face_cross.iter().map(|c| c.normalize()).collect();
+
+        let mut adj: Vec<Vec<usize>> = vec![Vec::new(); self.vertices.len()];
+        for (fi, f) in self.faces.iter().enumerate() {
+            for &vi in f {
+                adj[vi].push(fi);
+            }
+        }
+
+        let mut out = Vec::with_capacity(self.faces.len());
+        for (fi, f) in self.faces.iter().enumerate() {
+            let fn_u = face_unit[fi];
+            let mut corner_n = [fn_u; 3];
+            for (ci, &vi) in f.iter().enumerate() {
+                let mut sum = Vec3::ZERO;
+                for &afi in &adj[vi] {
+                    if fn_u.dot(face_unit[afi]) >= cos_thresh - 1e-6 {
+                        sum = sum.add(face_cross[afi]);
+                    }
+                }
+                let nn = sum.normalize();
+                if nn.len_sq() > 1e-8 {
+                    corner_n[ci] = nn;
+                }
+            }
+            out.push(corner_n);
+        }
+        out
     }
 
     /// Revolve a 2D `(radius, z)` profile around the Z axis into a closed solid.

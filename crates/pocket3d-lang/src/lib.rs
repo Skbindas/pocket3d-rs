@@ -9,7 +9,7 @@ use pocket3d_core::{
 };
 
 pub const SPEC_TEXT: &str = "\
-pocket3d-rs Pipe DSL (v0.2.0, Z-up, right-handed)
+pocket3d-rs Pipe DSL (v0.3.0, Z-up, right-handed)
 --------------------------------------------------
 Primitives:
   box(w, d, h, at=(x,y,z))
@@ -76,6 +76,7 @@ pub struct RenderConfig {
     pub frames: u32,
     pub fps: u32,
     pub denoise: bool,
+    pub bloom: f32,
 }
 
 impl Default for RenderConfig {
@@ -87,6 +88,7 @@ impl Default for RenderConfig {
             frames: 1,
             fps: 24,
             denoise: true,
+            bloom: 0.0,
         }
     }
 }
@@ -612,6 +614,7 @@ impl<'a> Parser<'a> {
                 if let Some(v) = kw.get("frames") { self.scene.render.frames = v.as_num(l, "frames")?.max(1.0) as u32; }
                 if let Some(v) = kw.get("fps") { self.scene.render.fps = v.as_num(l, "fps")?.max(1.0) as u32; }
                 if let Some(v) = kw.get("denoise") { self.scene.render.denoise = v.as_num(l, "denoise")? > 0.5; }
+                if let Some(v) = kw.get("bloom") { self.scene.render.bloom = v.as_num(l, "bloom")?.clamp(0.0, 2.0) as f32; }
                 Ok(Value::Num(0.0))
             }
             _ => Err(format!("line {}: unknown function '{}'", l, name)),
@@ -727,6 +730,9 @@ impl<'a> Parser<'a> {
             }
             "smooth" => {
                 part.smooth = true;
+                if let Some(deg) = args.first().or_else(|| kw.get("crease_deg")).or_else(|| kw.get("angle")) {
+                    part.crease_deg = deg.as_num(l, "crease_deg")?.clamp(0.0, 180.0);
+                }
             }
             "mat" => {
                 let mut m = if let Some(preset) = args.first() {

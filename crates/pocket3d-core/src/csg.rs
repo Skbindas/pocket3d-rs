@@ -278,7 +278,48 @@ fn polygons_to_mesh(polys: Vec<Polygon>) -> Mesh {
             m.faces.push([base, base + i, base + i + 1]);
         }
     }
-    m
+    weld_vertices(&m, 1e-4)
+}
+
+/// Weld near-identical vertex positions within `eps` and drop degenerate triangles.
+/// Reduces memory footprint and cleans topology counts after BSP CSG splitting.
+pub fn weld_vertices(mesh: &Mesh, eps: f64) -> Mesh {
+    use std::collections::HashMap;
+    let inv = 1.0 / eps.max(1e-9);
+    let mut map: HashMap<(i64, i64, i64), usize> = HashMap::with_capacity(mesh.vertices.len());
+    let mut remap: Vec<usize> = Vec::with_capacity(mesh.vertices.len());
+    let mut vertices: Vec<Vec3> = Vec::with_capacity(mesh.vertices.len());
+
+    for &v in &mesh.vertices {
+        let key = (
+            (v.x * inv).round() as i64,
+            (v.y * inv).round() as i64,
+            (v.z * inv).round() as i64,
+        );
+        let idx = if let Some(&existing) = map.get(&key) {
+            existing
+        } else {
+            let id = vertices.len();
+            vertices.push(v);
+            map.insert(key, id);
+            id
+        };
+        remap.push(idx);
+    }
+
+    let mut faces: Vec<[usize; 3]> = Vec::with_capacity(mesh.faces.len());
+    for &f in &mesh.faces {
+        let a = remap[f[0]];
+        let b = remap[f[1]];
+        let c = remap[f[2]];
+        if a != b && b != c && c != a {
+            let area2 = vertices[b].sub(vertices[a]).cross(vertices[c].sub(vertices[a])).len_sq();
+            if area2 > 1e-14 {
+                faces.push([a, b, c]);
+            }
+        }
+    }
+    Mesh { vertices, faces }
 }
 
 /// Exact CSG union (`A ∪ B`).

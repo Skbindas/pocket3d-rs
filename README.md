@@ -2,19 +2,19 @@
 
 # pocket3d-rs
 
-**A 541 KB pure-Rust 3D modeling, BSP CSG boolean, path-tracing, and MCP engine built for Android ARM64, Windows, Linux, macOS & AI agents.**
+**A 598 KB pure-Rust 3D modeling, BSP CSG boolean, STEP CAD, path-tracing, FABRIK IK, and 5-tool MCP engine for Android ARM64, Windows, Linux, macOS & AI agents.**
 
 *Zero external dependencies. 100% MIT License. ARM NEON SIMD. No Blender. No Node. No Chrome.*
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-1a7f37.svg)](LICENSE)
 [![Rust: std-only](https://img.shields.io/badge/rust-0%20dependencies-0969da.svg)](Cargo.toml)
-[![Binary: 541 KB](https://img.shields.io/badge/binary-541%20KB%20(aarch64)-1a7f37.svg)](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.2.0)
+[![Binary: 598 KB](https://img.shields.io/badge/binary-598%20KB%20(aarch64)-1a7f37.svg)](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.3.0)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS-1f2328.svg)](#platform-support-matrix)
-[![MCP Ready](https://img.shields.io/badge/MCP-JSON--RPC%202.0%20stdio-8250df.svg)](#mcp-server-for-ai-agents)
+[![MCP Ready](https://img.shields.io/badge/MCP-5%20tools%20(Claude%2FCodex%2FGemini)-8250df.svg)](docs/MCP_SETUP.md)
 
 <br>
 
-![pocket3d-rs v0.2.0 Benchmark Report](docs/benchmarks.png)
+![pocket3d-rs v0.3.0 Benchmark Report](docs/benchmarks.png)
 
 </div>
 
@@ -161,11 +161,24 @@ pocket3d render examples/orbit.pipe --out orbit.y4m --frames 12 --fps 12
 ffmpeg -y -i orbit.y4m -c:v libx264 -pix_fmt yuv420p orbit.mp4
 ```
 
-### MCP Server for AI Agents
+### MCP Server Quick Setup (Claude Code · OpenAI Codex · Gemini CLI · Cursor · Antigravity)
 
-Add to Claude Code, Cursor, Codex, or Antigravity:
+Full copy-paste setup guide for **all major AI agents**: **[`docs/MCP_SETUP.md`](docs/MCP_SETUP.md)**
+
+```bash
+# Claude Code (Anthropic) — 1 command
+claude mcp add pocket3d -- /path/to/pocket3d mcp
+```
+
+```toml
+# OpenAI Codex CLI (~/.codex/config.toml)
+[mcp_servers.pocket3d]
+command = "pocket3d"
+args = ["mcp"]
+```
 
 ```json
+// Gemini CLI (~/.gemini/settings.json) · Cursor · Antigravity · VS Code
 {
   "mcpServers": {
     "pocket3d": {
@@ -176,30 +189,32 @@ Add to Claude Code, Cursor, Codex, or Antigravity:
 }
 ```
 
-Tools exposed: `pocket3d_spec` · `pocket3d_eval` · `pocket3d_render` · `pocket3d_inspect`.
+**5 Tools Exposed:**
+- `pocket3d_spec` — Compact v0.3.0 Pipe DSL reference
+- `pocket3d_eval` — Eval `.pipe`, check topology, export `.glb`, `.stl`, `.obj`, `.step` (AP214 CAD), or `.json` (Three.js/Remotion manifest)
+- `pocket3d_render` — Multi-core BVH path trace + A-Trous denoiser + bloom to `.png`, `.y4m`, or `.mp4` (via `ffmpeg`)
+- `pocket3d_inspect` — JSON topology diagnostics (`V`, `F`, `WT`, `NM`, `B`, `S`, `g`, `vol`, `area`, `bbox`, `warnings`)
+- `pocket3d_ik_solve` — 2-bone FABRIK inverse-kinematics solver for 3D bone chains
 
 ---
 
-## Recommended Next Features & Implementations
+## Implemented in v0.3.0 & Next Roadmap
 
-Planned high-impact upgrades (full milestones in [`ROADMAP.md`](ROADMAP.md)):
+### Completed in v0.3.0 (Verified on Android ARM64)
+- **Post-CSG vertex welding** (`weld_vertices`) — reduced CSG cutout from `392 verts / 114 shells` to `92 verts / 1 shell` with exact volume preserved (`1.6332`).
+- **Crease-angle smooth shading** (`smooth(45)`) — crisp bevels + silky curved surfaces in both GLB export and path tracer.
+- **4-wide ARM NEON ray-AABB packet** (`aabb_hit4_simd`) — `0.180 ms` for 40,000 ray-box tests (~222M tests/sec on A520).
+- **2-pass A-Trous wavelet denoiser + soft bloom** (`bloom=0.22`) — `211 ms` at `320×180`, 8 spp.
+- **ISO 10303-21 `.step` AP214 CAD export** (`35.9 ms`, `328 KB`) + **Three.js/Remotion `.json` manifest**.
+- **Direct `ffmpeg` `.mp4` pipe** (`--out clip.mp4`) — `12` frames H.264 MP4 (`37 KB`) in `2.40 s`.
+- **FABRIK IK solver** in `pocket3d-rig` (tested error `0.000001`).
+- **Cross-engine benchmark runner** (`python3 bench/compare.py`).
 
-### v0.2.1 — Robust Watertight CSG & CAD Polish
-1. **Post-CSG vertex welding & T-junction repair:** Merge split polygon vertices within `1e-5` so CSG boolean outputs report `WT=ok NM=0 B=0` cleanly for 3D printing slicers.
-2. **Same-harness cross-engine benchmark script (`bench/compare.py`):** Run identical 32-part `.pipe` tests against Bob/Sculta/Blender on the same x86-64 host for apples-to-apples speed charts.
-3. **True smooth shading groups & crease angle:** Keep sharp edges crisp on beveled/CSG parts while keeping curved faces silky smooth.
-
-### v0.3.0 — Real-Time Speed & Photorealism
-4. **4-wide ARM NEON / AVX2 BVH packet traversal:** Trace 4 rays simultaneously in SIMD registers for **2–3.5× faster CPU path tracing**.
-5. **HDRI equirectangular environment maps & area lights:** Realistic studio reflections and window lighting.
-6. **Depth of field, bloom & spatial-normal denoiser (A-Trous wavelet):** Cleaner renders at 8–16 spp in under 1 second on mobile.
-7. **Vulkan Compute GPU backend (optional feature flag):** Hardware GPU path tracing on Android & Linux (**10–50× faster**).
-8. **Direct `ffmpeg` MP4 pipe & semantic selectors (`top`, `sides`, `top_rim`).**
-
-### v0.4.0 — Animation, Ecosystem & Web
-9. **Full skeletal skinning + IK (FABRIK / 2-bone) in `pocket3d-rig`** + optional MIT adapters for `wrong-nebula/bonedry` and `wrong-nebula/jolteon`.
-10. **ISO 10303-21 `.step` AP214 CAD export** + **Three.js / Remotion scene manifest export**.
-11. **WebAssembly (`wasm32-unknown-unknown`) build** for instant zero-install browser preview.
+### Planned Next (v0.4.0+)
+1. Full manifold T-junction repair for guaranteed `WT=ok` on arbitrary CSG booleans.
+2. HDRI equirectangular environment maps & soft area lights + depth of field.
+3. Optional Vulkan Compute GPU path-tracing backend (10–50× faster on Android/Linux).
+4. Optional MIT adapters for `wrong-nebula/bonedry` & `wrong-nebula/jolteon`, plus WASM browser preview.
 
 ---
 

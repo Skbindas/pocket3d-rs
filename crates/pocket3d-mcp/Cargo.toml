@@ -9,3 +9,4 @@ description = "Zero-dependency stdio JSON-RPC 2.0 MCP server for pocket3d-rs."
 pocket3d-core = { path = "../pocket3d-core" }
 pocket3d-lang = { path = "../pocket3d-lang" }
 pocket3d-render = { path = "../pocket3d-render" }
+pocket3d-rig = { path = "../pocket3d-rig" }

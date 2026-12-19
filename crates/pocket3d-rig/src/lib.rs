@@ -78,6 +78,48 @@ impl Skeleton {
         }
     }
 
+    /// Solve a chain of 3D joint positions toward `target` using FABRIK IK.
+    pub fn solve_fabrik(points: &mut [Vec3], target: Vec3, iterations: usize, tol: f64) {
+        if points.len() < 2 {
+            return;
+        }
+        let lengths: Vec<f64> = points
+            .windows(2)
+            .map(|w| w[1].sub(w[0]).len().max(1e-6))
+            .collect();
+        let root = points[0];
+        let total_len: f64 = lengths.iter().sum();
+
+        // Target out of reach: stretch straight toward target.
+        let dist = target.sub(root).len();
+        if dist >= total_len {
+            let dir = target.sub(root).normalize();
+            for i in 1..points.len() {
+                points[i] = points[i - 1].add(dir.mul(lengths[i - 1]));
+            }
+            return;
+        }
+
+        let last = points.len() - 1;
+        for _ in 0..iterations {
+            if points[last].sub(target).len() <= tol {
+                break;
+            }
+            // Backward pass
+            points[last] = target;
+            for i in (0..last).rev() {
+                let d = points[i].sub(points[i + 1]).normalize();
+                points[i] = points[i + 1].add(d.mul(lengths[i]));
+            }
+            // Forward pass
+            points[0] = root;
+            for i in 1..=last {
+                let d = points[i].sub(points[i - 1]).normalize();
+                points[i] = points[i - 1].add(d.mul(lengths[i - 1]));
+            }
+        }
+    }
+
     /// Compute world-space transforms for every bone via forward kinematics.
     pub fn world_transforms(&self) -> Vec<Mat4> {
         let mut world = vec![Mat4::IDENTITY; self.bones.len()];
@@ -118,5 +160,19 @@ mod tests {
         let tip = ws[arm].transform_point(Vec3::ZERO);
         assert!((tip.x - 1.0).abs() < 1e-6);
         assert!((tip.z - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn fabrik_ik_reaches_target_and_preserves_lengths() {
+        let mut pts = vec![
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.0, 2.0),
+        ];
+        let target = Vec3::new(1.2, 0.0, 0.8);
+        Skeleton::solve_fabrik(&mut pts, target, 24, 1e-4);
+        assert!(pts[2].sub(target).len() < 1e-3);
+        assert!((pts[1].sub(pts[0]).len() - 1.0).abs() < 1e-4);
+        assert!((pts[2].sub(pts[1]).len() - 1.0).abs() < 1e-4);
     }
 }

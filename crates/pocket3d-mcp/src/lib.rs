@@ -1,15 +1,23 @@
-//! Zero-dependency stdio JSON-RPC 2.0 MCP server exposing 4 compact tools:
-//!   - `pocket3d_spec`    — Returns the compact Pipe DSL reference.
-//!   - `pocket3d_eval`    — Evaluates a `.pipe` script, runs topology checks, optionally exports `.glb`/`.stl`/`.obj`.
-//!   - `pocket3d_render`  — Renders a `.pipe` scene via multi-core BVH path tracing to `.png`.
-//!   - `pocket3d_inspect` — Returns JSON topology diagnostics + near-miss gap warnings.
+//! Zero-dependency stdio JSON-RPC 2.0 MCP server compatible with Claude Code,
+//! OpenAI Codex CLI, Gemini CLI, Cursor, Antigravity, and VS Code / Cline.
+//!
+//! Tools exposed:
+//!   - `pocket3d_spec`     — Compact Pipe DSL reference
+//!   - `pocket3d_eval`     — Eval `.pipe`, verify topology, export `.glb`/`.stl`/`.obj`/`.step`/`.json`
+//!   - `pocket3d_render`   — Multi-core BVH path trace to `.png`, `.y4m`, or `.mp4` (via ffmpeg)
+//!   - `pocket3d_inspect`  — JSON topology diagnostics + near-miss gap warnings
+//!   - `pocket3d_ik_solve` — FABRIK inverse-kinematics solver for 3D bone chains
 
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
-use pocket3d_core::{check_near_misses, export_glb, export_obj, export_stl, inspect_part};
+use pocket3d_core::{
+    check_near_misses, export_glb, export_obj, export_step, export_stl, export_three_manifest,
+    inspect_part, Vec3,
+};
 use pocket3d_lang::{eval_script, EvalContext, SPEC_TEXT};
-use pocket3d_render::{render_scene, write_png};
+use pocket3d_render::{render_scene, write_mp4_ffmpeg, write_png, write_y4m};
+use pocket3d_rig::Skeleton;
 
 fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 8);
@@ -26,7 +34,6 @@ fn json_escape(s: &str) -> String {
     out
 }
 
-/// Extract a JSON string value for `"key":"..."` (supports basic escapes).
 fn extract_str(json: &str, key: &str) -> Option<String> {
     let needle = format!("\"{}\"", key);
     let idx = json.find(&needle)?;
@@ -58,7 +65,6 @@ fn extract_str(json: &str, key: &str) -> Option<String> {
     None
 }
 
-/// Extract a raw JSON integer/number value for `"key":123`.
 fn extract_num(json: &str, key: &str) -> Option<f64> {
     let needle = format!("\"{}\"", key);
     let idx = json.find(&needle)?;
@@ -101,10 +107,11 @@ fn send_tool_text(out: &mut impl Write, id: &str, text: &str, is_error: bool) ->
 fn tools_list_json() -> &'static str {
     concat!(
         "{\"tools\":[",
-        "{\"name\":\"pocket3d_spec\",\"description\":\"Return the pocket3d-rs Pipe DSL specification.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},",
-        "{\"name\":\"pocket3d_eval\",\"description\":\"Evaluate a Pipe DSL script, verify topology, and optionally export .glb/.stl/.obj.\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"script\"],\"properties\":{\"script\":{\"type\":\"string\"},\"out\":{\"type\":\"string\"}}}},",
-        "{\"name\":\"pocket3d_render\",\"description\":\"Path-trace a Pipe DSL scene on all CPU cores to a PNG file.\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"script\",\"out\"],\"properties\":{\"script\":{\"type\":\"string\"},\"out\":{\"type\":\"string\"},\"width\":{\"type\":\"integer\"},\"height\":{\"type\":\"integer\"},\"samples\":{\"type\":\"integer\"}}}},",
-        "{\"name\":\"pocket3d_inspect\",\"description\":\"Return JSON topology diagnostics (WT, NM, B, g, vol, bbox, near-misses) for a Pipe DSL script.\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"script\"],\"properties\":{\"script\":{\"type\":\"string\"}}}}",
+        "{\"name\":\"pocket3d_spec\",\"description\":\"Return the pocket3d-rs v0.3.0 Pipe DSL reference.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},",
+        "{\"name\":\"pocket3d_eval\",\"description\":\"Evaluate a Pipe DSL script, verify topology, and optionally export .glb, .stl, .obj, .step (AP214 CAD), or .json (Three.js/Remotion manifest).\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"script\"],\"properties\":{\"script\":{\"type\":\"string\"},\"out\":{\"type\":\"string\"}}}},",
+        "{\"name\":\"pocket3d_render\",\"description\":\"Path-trace a Pipe DSL scene on all CPU cores with A-Trous denoising and optional bloom to .png, .y4m, or .mp4 (via ffmpeg).\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"script\",\"out\"],\"properties\":{\"script\":{\"type\":\"string\"},\"out\":{\"type\":\"string\"},\"width\":{\"type\":\"integer\"},\"height\":{\"type\":\"integer\"},\"samples\":{\"type\":\"integer\"},\"frames\":{\"type\":\"integer\"},\"fps\":{\"type\":\"integer\"}}}},",
+        "{\"name\":\"pocket3d_inspect\",\"description\":\"Return JSON topology diagnostics (V, F, WT, NM, B, S, g, vol, area, bbox, warnings) for a Pipe DSL script.\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"script\"],\"properties\":{\"script\":{\"type\":\"string\"}}}},",
+        "{\"name\":\"pocket3d_ik_solve\",\"description\":\"Solve a 2-bone FABRIK inverse kinematics reach from origin (0,0,0) to (tx,ty,tz) with bone lengths l1 and l2.\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"tx\",\"ty\",\"tz\"],\"properties\":{\"tx\":{\"type\":\"number\"},\"ty\":{\"type\":\"number\"},\"tz\":{\"type\":\"number\"},\"l1\":{\"type\":\"number\"},\"l2\":{\"type\":\"number\"}}}}",
         "]}"
     )
 }
@@ -140,7 +147,7 @@ pub fn run_stdio_server() -> io::Result<()> {
                 send_result(
                     &mut stdout,
                     &id,
-                    "{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"pocket3d-rs\",\"version\":\"0.2.0\"}}",
+                    "{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"pocket3d-rs\",\"version\":\"0.3.0\"}}",
                 )?;
             }
             "notifications/initialized" => {}
@@ -157,6 +164,29 @@ pub fn run_stdio_server() -> io::Result<()> {
                             Err(e) => send_tool_text(&mut stdout, &id, &e, true)?,
                         }
                     }
+                    "pocket3d_ik_solve" => {
+                        let tx = extract_num(trimmed, "tx").unwrap_or(1.0);
+                        let ty = extract_num(trimmed, "ty").unwrap_or(0.0);
+                        let tz = extract_num(trimmed, "tz").unwrap_or(1.0);
+                        let l1 = extract_num(trimmed, "l1").unwrap_or(1.0).max(0.01);
+                        let l2 = extract_num(trimmed, "l2").unwrap_or(1.0).max(0.01);
+                        let mut pts = [
+                            Vec3::ZERO,
+                            Vec3::new(0.0, 0.0, l1),
+                            Vec3::new(0.0, 0.0, l1 + l2),
+                        ];
+                        let target = Vec3::new(tx, ty, tz);
+                        Skeleton::solve_fabrik(&mut pts, target, 32, 1e-4);
+                        let err = pts[2].sub(target).len();
+                        let json = format!(
+                            "{{\"points\":[[{:.4},{:.4},{:.4}],[{:.4},{:.4},{:.4}],[{:.4},{:.4},{:.4}]],\"error\":{:.6}}}",
+                            pts[0].x, pts[0].y, pts[0].z,
+                            pts[1].x, pts[1].y, pts[1].z,
+                            pts[2].x, pts[2].y, pts[2].z,
+                            err
+                        );
+                        send_tool_text(&mut stdout, &id, &json, false)?;
+                    }
                     "pocket3d_eval" => {
                         let script = extract_str(trimmed, "script").unwrap_or_default();
                         let out_path = extract_str(trimmed, "out");
@@ -169,6 +199,8 @@ pub fn run_stdio_server() -> io::Result<()> {
                                     let res = match ext.as_str() {
                                         "stl" => export_stl(&scene.parts, p),
                                         "obj" => export_obj(&scene.parts, p),
+                                        "step" | "stp" => export_step(&scene.parts, p),
+                                        "json" => export_three_manifest(&scene.parts, &scene.camera, &scene.lights, "scene.glb", p),
                                         _ => export_glb(&scene.parts, p),
                                     };
                                     if let Err(e) = res {
@@ -192,19 +224,36 @@ pub fn run_stdio_server() -> io::Result<()> {
                         let script = extract_str(trimmed, "script").unwrap_or_default();
                         let out_path = extract_str(trimmed, "out").unwrap_or_else(|| "render.png".to_string());
                         match eval_script(&script, &EvalContext::default()) {
-                            Ok(scene) => {
-                                let w = extract_num(trimmed, "width").map(|v| v as u32).unwrap_or(scene.render.width);
-                                let h = extract_num(trimmed, "height").map(|v| v as u32).unwrap_or(scene.render.height);
-                                let spp = extract_num(trimmed, "samples").map(|v| v as u32).unwrap_or(scene.render.samples);
-                                let fb = render_scene(&scene, w, h, spp);
-                                match write_png(&fb, Path::new(&out_path)) {
-                                    Ok(()) => send_tool_text(
-                                        &mut stdout,
-                                        &id,
-                                        &format!("rendered {}x{} ({} spp) -> {}", w, h, spp, out_path),
-                                        false,
-                                    )?,
-                                    Err(e) => send_tool_text(&mut stdout, &id, &format!("write png failed: {}", e), true)?,
+                            Ok(probe) => {
+                                let w = extract_num(trimmed, "width").map(|v| v as u32).unwrap_or(probe.render.width);
+                                let h = extract_num(trimmed, "height").map(|v| v as u32).unwrap_or(probe.render.height);
+                                let spp = extract_num(trimmed, "samples").map(|v| v as u32).unwrap_or(probe.render.samples);
+                                let frames = extract_num(trimmed, "frames").map(|v| v as u32).unwrap_or(probe.render.frames);
+                                let fps = extract_num(trimmed, "fps").map(|v| v as u32).unwrap_or(probe.render.fps);
+                                let op = Path::new(&out_path);
+                                let ext = op.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                                if ext == "mp4" || ext == "y4m" || frames > 1 {
+                                    let mut bufs = Vec::with_capacity(frames as usize);
+                                    for fi in 0..frames {
+                                        if let Ok(s) = eval_script(&script, &EvalContext { frame: fi, frames, fps }) {
+                                            bufs.push(render_scene(&s, w, h, spp));
+                                        }
+                                    }
+                                    let res = if ext == "mp4" {
+                                        write_mp4_ffmpeg(&bufs, fps, op)
+                                    } else {
+                                        write_y4m(&bufs, fps, op)
+                                    };
+                                    match res {
+                                        Ok(()) => send_tool_text(&mut stdout, &id, &format!("rendered {} frames {}x{} ({} spp) -> {}", bufs.len(), w, h, spp, out_path), false)?,
+                                        Err(e) => send_tool_text(&mut stdout, &id, &format!("video export failed: {}", e), true)?,
+                                    }
+                                } else {
+                                    let fb = render_scene(&probe, w, h, spp);
+                                    match write_png(&fb, op) {
+                                        Ok(()) => send_tool_text(&mut stdout, &id, &format!("rendered {}x{} ({} spp) -> {}", w, h, spp, out_path), false)?,
+                                        Err(e) => send_tool_text(&mut stdout, &id, &format!("write png failed: {}", e), true)?,
+                                    }
                                 }
                             }
                             Err(e) => send_tool_text(&mut stdout, &id, &e, true)?,

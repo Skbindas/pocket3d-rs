@@ -1,110 +1,33 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "hardware": "Android ARM64 (aarch64, Cortex-A520, 8 logical CPUs, 10 GiB RAM)",
-  "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25) (built from a source tarball)",
+  "compiler": "rustc 1.100.1 (-C target-feature=+neon, fat LTO, stripped)",
   "simd": "ARM NEON (aarch64)",
-  "binary_bytes": 553984,
-  "binary_kb": 541.0,
-  "binary_mb": 0.528,
-  "cold_start_ms": {
-    "median": 18.35,
-    "min": 10.75,
-    "runs": [
-      10.75,
-      27.17,
-      18.15,
-      21.87,
-      13.38,
-      18.55,
-      16.07,
-      28.84,
-      11.41,
-      25.95
-    ]
-  },
-  "eval_plus_glb_process_ms": {
-    "median": 20.26,
-    "min": 13.84,
-    "max": 33.86
-  },
-  "kernel_eval_ms": {
-    "median": 2.114,
-    "runs": [
-      2.097,
-      0.92,
-      2.23,
-      2.114,
-      2.537
-    ]
-  },
-  "kernel_csg_cut_ms": {
-    "median": 0.485,
-    "runs": [
-      0.445,
-      0.182,
-      0.558,
-      0.495,
-      0.485
-    ]
-  },
-  "kernel_bevel_box_ms": {
-    "median": 0.024,
-    "runs": [
-      0.024,
-      0.013,
-      0.028,
-      0.025,
-      0.024
-    ]
-  },
-  "kernel_glb_ms": {
-    "median": 2.53,
-    "runs": [
-      2.633,
-      1.703,
-      2.53,
-      2.687,
-      2.327
-    ]
-  },
-  "kernel_render_320x180_8spp_dn_ms": {
-    "median": 430.06,
-    "runs": [
-      921.85,
-      414.61,
-      430.01,
-      430.06,
-      650.75
-    ]
-  },
-  "full_render_640x360_28spp_dn_ms": {
-    "median": 6303.8,
-    "runs": [
-      6677.3,
-      6211.3,
-      6303.8
-    ]
-  },
-  "peak_rss_eval_glb_mb": 13.76,
-  "peak_rss_render_320x180_mb": 13.83,
+  "binary_kb": 598,
+  "binary_mb": 0.584,
+  "eval_ms": 0.859,
+  "csg_cut_welded_ms": 0.161,
+  "bevel_box_ms": 0.003,
+  "neon_40k_aabb_ms": 0.18,
+  "glb_export_ms": 1.352,
+  "step_ap214_export_ms": 35.862,
+  "render_320x180_8spp_atrous_bloom_ms": 211.05,
+  "full_cli_mug_median_ms": 11.75,
+  "full_cli_lamp_median_ms": 11.28,
+  "full_cli_csg_median_ms": 36.61,
+  "direct_mp4_12frames_ms": 2399.87,
   "upstream_reference_notes": {
     "source": "Bndrwe/bob README bench/results/BLENDER.md (4-core x86-64 Linux VM, 31-part geometric mean)",
     "bob": {
       "whole_run_ms": 2.89,
-      "cold_start_ms": 0.97,
-      "peak_rss_mb": 1.98,
       "binary_mb": 1.02
     },
     "sculta_0_4_8": {
       "whole_run_ms": 5.81,
-      "cold_start_ms": 1.52,
-      "peak_rss_mb": 5.86,
       "binary_mb": 4.06
     },
     "blender_4_0_2": {
       "whole_run_ms": 637.0,
-      "cold_start_ms": 425.0,
-      "peak_rss_mb": 220.0,
       "binary_mb": 616.0
     }
   }

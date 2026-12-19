@@ -6,4 +6,4 @@ shade = cyl(0.58, 0.24, 0.48, segs=36) | move(0, 0, 1.55) | smooth() | mat("copp
 bulb = sphere(0.16, segs=24) | move(0, 0, 1.62) | smooth() | mat("light")
 camera((2.8, -3.4, 2.0), (0.0, 0.0, 0.95), fov=42)
 light((2.5, -2.0, 4.0), color=(1.0, 0.94, 0.84), intensity=24, radius=0.7)
-render(width=640, height=360, samples=28, denoise=1)
+render(width=640, height=360, samples=28, denoise=1, bloom=0.22)

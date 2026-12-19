@@ -244,6 +244,75 @@ pub fn dot4_simd(a: [f32; 4], b: [f32; 4]) -> f32 {
     }
 }
 
+/// 4-wide ray-AABB slab intersection packet test using ARM NEON on `aarch64`
+/// (returns bitmask of lanes 0..3 that hit within `[0.0005, t_max[i]]`).
+#[inline]
+pub fn aabb_hit4_simd(
+    orig: [f32; 3],
+    inv_dir: [f32; 3],
+    min_x: [f32; 4],
+    min_y: [f32; 4],
+    min_z: [f32; 4],
+    max_x: [f32; 4],
+    max_y: [f32; 4],
+    max_z: [f32; 4],
+    t_max: [f32; 4],
+) -> u8 {
+    let mut mask = 0u8;
+    #[cfg(target_arch = "aarch64")]
+    unsafe {
+        use std::arch::aarch64::{
+            vdupq_n_f32, vld1q_f32, vmaxq_f32, vminq_f32, vmulq_f32, vst1q_f32, vsubq_f32,
+        };
+        let ox = vdupq_n_f32(orig[0]);
+        let oy = vdupq_n_f32(orig[1]);
+        let oz = vdupq_n_f32(orig[2]);
+        let ix = vdupq_n_f32(inv_dir[0]);
+        let iy = vdupq_n_f32(inv_dir[1]);
+        let iz = vdupq_n_f32(inv_dir[2]);
+
+        let tx0 = vmulq_f32(vsubq_f32(vld1q_f32(min_x.as_ptr()), ox), ix);
+        let tx1 = vmulq_f32(vsubq_f32(vld1q_f32(max_x.as_ptr()), ox), ix);
+        let ty0 = vmulq_f32(vsubq_f32(vld1q_f32(min_y.as_ptr()), oy), iy);
+        let ty1 = vmulq_f32(vsubq_f32(vld1q_f32(max_y.as_ptr()), oy), iy);
+        let tz0 = vmulq_f32(vsubq_f32(vld1q_f32(min_z.as_ptr()), oz), iz);
+        let tz1 = vmulq_f32(vsubq_f32(vld1q_f32(max_z.as_ptr()), oz), iz);
+
+        let tmin = vmaxq_f32(
+            vmaxq_f32(vminq_f32(tx0, tx1), vminq_f32(ty0, ty1)),
+            vmaxq_f32(vminq_f32(tz0, tz1), vdupq_n_f32(0.0005)),
+        );
+        let tmax = vminq_f32(
+            vminq_f32(vmaxq_f32(tx0, tx1), vmaxq_f32(ty0, ty1)),
+            vminq_f32(vmaxq_f32(tz0, tz1), vld1q_f32(t_max.as_ptr())),
+        );
+        let mut lo = [0.0f32; 4];
+        let mut hi = [0.0f32; 4];
+        vst1q_f32(lo.as_mut_ptr(), tmin);
+        vst1q_f32(hi.as_mut_ptr(), tmax);
+        for i in 0..4 {
+            if hi[i] >= lo[i] {
+                mask |= 1 << i;
+            }
+        }
+        mask
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        for i in 0..4 {
+            let (tx0, tx1) = ((min_x[i] - orig[0]) * inv_dir[0], (max_x[i] - orig[0]) * inv_dir[0]);
+            let (ty0, ty1) = ((min_y[i] - orig[1]) * inv_dir[1], (max_y[i] - orig[1]) * inv_dir[1]);
+            let (tz0, tz1) = ((min_z[i] - orig[2]) * inv_dir[2], (max_z[i] - orig[2]) * inv_dir[2]);
+            let tmin = tx0.min(tx1).max(ty0.min(ty1)).max(tz0.min(tz1)).max(0.0005);
+            let tmax = tx0.max(tx1).min(ty0.max(ty1)).min(tz0.max(tz1)).min(t_max[i]);
+            if tmax >= tmin {
+                mask |= 1 << i;
+            }
+        }
+        mask
+    }
+}
+
 /// Return the SIMD instruction set active in this build.
 pub const fn simd_backend() -> &'static str {
     #[cfg(target_arch = "aarch64")]

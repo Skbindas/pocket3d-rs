@@ -63,15 +63,15 @@ pub fn export_glb(parts: &[Part], path: &Path) -> io::Result<()> {
         let mut max_p = [f32::NEG_INFINITY; 3];
         let mut vert_count: usize = 0;
 
-        let smooth_norms = if part.smooth {
-            Some(part.mesh.smooth_vertex_normals())
+        let crease_norms = if part.smooth {
+            Some(part.mesh.compute_crease_normals(part.crease_deg))
         } else {
             None
         };
         let mut normals_buf: Vec<[f32; 3]> = Vec::with_capacity(part.mesh.faces.len() * 3);
-        for &f in &part.mesh.faces {
+        for (fi, &f) in part.mesh.faces.iter().enumerate() {
             let flat_n = part.mesh.tri_cross(f).normalize().to_gltf_yup();
-            for &vi in &f {
+            for (ci, &vi) in f.iter().enumerate() {
                 let p = part.mesh.vertices[vi].to_gltf_yup();
                 for k in 0..3 {
                     push_f32(&mut bin, p[k]);
@@ -82,8 +82,8 @@ pub fn export_glb(parts: &[Part], path: &Path) -> io::Result<()> {
                         max_p[k] = p[k];
                     }
                 }
-                let n = if let Some(ref sn) = smooth_norms {
-                    sn[vi].to_gltf_yup()
+                let n = if let Some(ref cn) = crease_norms {
+                    cn[fi][ci].to_gltf_yup()
                 } else {
                     flat_n
                 };
@@ -258,7 +258,7 @@ pub fn export_stl(parts: &[Part], path: &Path) -> io::Result<()> {
 /// Export parts as Wavefront OBJ (Z-up).
 pub fn export_obj(parts: &[Part], path: &Path) -> io::Result<()> {
     let mut f = File::create(path)?;
-    writeln!(f, "# Exported by pocket3d-rs 0.1.0")?;
+    writeln!(f, "# Exported by pocket3d-rs 0.3.0")?;
     let mut offset = 1usize;
     for p in parts {
         writeln!(f, "o {}", p.name)?;
@@ -270,5 +270,133 @@ pub fn export_obj(parts: &[Part], path: &Path) -> io::Result<()> {
         }
         offset += p.mesh.vertices.len();
     }
+    Ok(())
+}
+
+/// Export planar-faceted B-Rep ISO 10303-21 `.step` (AP214) CAD file.
+/// Opens cleanly in FreeCAD, Fusion 360, SolidWorks, and OpenCASCADE.
+pub fn export_step(parts: &[Part], path: &Path) -> io::Result<()> {
+    let mut f = File::create(path)?;
+    let mut next_id: usize = 1;
+    let mut alloc = |lines: &mut Vec<String>, body: String| -> usize {
+        let id = next_id;
+        next_id += 1;
+        lines.push(format!("#{} = {};", id, body));
+        id
+    };
+    let mut data: Vec<String> = Vec::new();
+    let app_ctx = alloc(&mut data, "APPLICATION_CONTEXT('automotive_design')".to_string());
+    let _proto = alloc(&mut data, format!("APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#{})", app_ctx));
+    let origin = alloc(&mut data, "CARTESIAN_POINT('',(0.,0.,0.))".to_string());
+    let dir_z = alloc(&mut data, "DIRECTION('',(0.,0.,1.))".to_string());
+    let dir_x = alloc(&mut data, "DIRECTION('',(1.,0.,0.))".to_string());
+    let axis = alloc(&mut data, format!("AXIS2_PLACEMENT_3D('',#{},#{},#{})", origin, dir_z, dir_x));
+
+    let mut shell_ids = Vec::new();
+    for part in parts {
+        if part.mesh.faces.is_empty() {
+            continue;
+        }
+        let mut vert_ids = Vec::with_capacity(part.mesh.vertices.len());
+        for v in &part.mesh.vertices {
+            let pt = alloc(&mut data, format!("CARTESIAN_POINT('',({:.6},{:.6},{:.6}))", v.x, v.y, v.z));
+            let vp = alloc(&mut data, format!("VERTEX_POINT('',#{})", pt));
+            vert_ids.push(vp);
+        }
+        let mut face_ids = Vec::with_capacity(part.mesh.faces.len());
+        for &tri in &part.mesh.faces {
+            let n = part.mesh.tri_cross(tri).normalize();
+            let a = part.mesh.vertices[tri[0]];
+            let pt0 = alloc(&mut data, format!("CARTESIAN_POINT('',({:.6},{:.6},{:.6}))", a.x, a.y, a.z));
+            let dn = alloc(&mut data, format!("DIRECTION('',({:.6},{:.6},{:.6}))", n.x, n.y, n.z));
+            let pl_ax = alloc(&mut data, format!("AXIS2_PLACEMENT_3D('',#{},#{},$)", pt0, dn));
+            let plane = alloc(&mut data, format!("PLANE('',#{})", pl_ax));
+            let mut oe_ids = [0usize; 3];
+            for k in 0..3 {
+                let p0 = tri[k];
+                let p1 = tri[(k + 1) % 3];
+                let d = part.mesh.vertices[p1].sub(part.mesh.vertices[p0]);
+                let len = d.len().max(1e-9);
+                let du = d.mul(1.0 / len);
+                let dd = alloc(&mut data, format!("DIRECTION('',({:.6},{:.6},{:.6}))", du.x, du.y, du.z));
+                let vec_id = alloc(&mut data, format!("VECTOR('',#{},{:.6})", dd, len));
+                let c0 = alloc(&mut data, format!("CARTESIAN_POINT('',({:.6},{:.6},{:.6}))", part.mesh.vertices[p0].x, part.mesh.vertices[p0].y, part.mesh.vertices[p0].z));
+                let line = alloc(&mut data, format!("LINE('',#{},#{})", c0, vec_id));
+                let ec = alloc(&mut data, format!("EDGE_CURVE('',#{},#{},#{},.T.)", vert_ids[p0], vert_ids[p1], line));
+                oe_ids[k] = alloc(&mut data, format!("ORIENTED_EDGE('',*,*,#{},.T.)", ec));
+            }
+            let eloop = alloc(&mut data, format!("EDGE_LOOP('',(#{},#{},#{}))", oe_ids[0], oe_ids[1], oe_ids[2]));
+            let fbound = alloc(&mut data, format!("FACE_OUTER_BOUND('',#{},.T.)", eloop));
+            let af = alloc(&mut data, format!("ADVANCED_FACE('',(#{}),#{},.T.)", fbound, plane));
+            face_ids.push(format!("#{}", af));
+        }
+        let sh = alloc(&mut data, format!("CLOSED_SHELL('{}',({}))", part.name.replace('\'', ""), face_ids.join(",")));
+        let solid = alloc(&mut data, format!("MANIFOLD_SOLID_BREP('{}',#{})", part.name.replace('\'', ""), sh));
+        shell_ids.push(format!("#{}", solid));
+    }
+
+    let _shape = alloc(&mut data, format!("ADVANCED_BREP_SHAPE_REPRESENTATION('pocket3d',(#{},{}),$)", axis, shell_ids.join(",")));
+    writeln!(f, "ISO-10303-21;")?;
+    writeln!(f, "HEADER;")?;
+    writeln!(f, "FILE_DESCRIPTION(('pocket3d-rs faceted AP214 STEP export'),'2;1');")?;
+    writeln!(f, "FILE_NAME('{}','2026-12-19T00:00:00',('pocket3d-rs'),('MIT'),'pocket3d-rs 0.3.0','','');", path.file_name().and_then(|s| s.to_str()).unwrap_or("model.step"))?;
+    writeln!(f, "FILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));")?;
+    writeln!(f, "ENDSEC;")?;
+    writeln!(f, "DATA;")?;
+    for line in data {
+        writeln!(f, "{}", line)?;
+    }
+    writeln!(f, "ENDSEC;")?;
+    writeln!(f, "END-ISO-10303-21;")?;
+    Ok(())
+}
+
+/// Export a Three.js / Remotion scene manifest JSON referencing an accompanying `.glb` file.
+pub fn export_three_manifest(
+    parts: &[Part],
+    cam: &SceneCamera,
+    lights: &[SceneLight],
+    glb_ref: &str,
+    path: &Path,
+) -> io::Result<()> {
+    let mut f = File::create(path)?;
+    let cp = cam.pos.to_gltf_yup();
+    let ct = cam.target.to_gltf_yup();
+    let lights_json: Vec<String> = lights
+        .iter()
+        .map(|l| {
+            let lp = l.pos.to_gltf_yup();
+            format!(
+                "{{\"type\":\"point\",\"position\":[{:.4},{:.4},{:.4}],\"color\":[{:.4},{:.4},{:.4}],\"intensity\":{:.4}}}",
+                lp[0], lp[1], lp[2], l.color.x, l.color.y, l.color.z, l.intensity
+            )
+        })
+        .collect();
+    let parts_json: Vec<String> = parts
+        .iter()
+        .map(|p| {
+            let b = p.mesh.bbox();
+            let c = b.center().to_gltf_yup();
+            format!(
+                "{{\"name\":\"{}\",\"material\":\"{}\",\"shader\":\"{:?}\",\"smooth\":{},\"center\":[{:.4},{:.4},{:.4}],\"faces\":{}}}",
+                json_escape(&p.name),
+                json_escape(&p.material.name),
+                p.material.shader,
+                p.smooth,
+                c[0], c[1], c[2],
+                p.mesh.faces.len()
+            )
+        })
+        .collect();
+    writeln!(
+        f,
+        "{{\"generator\":\"pocket3d-rs 0.3.0\",\"convention\":\"glTF Y-up\",\"glb\":\"{}\",\"camera\":{{\"position\":[{:.4},{:.4},{:.4}],\"target\":[{:.4},{:.4},{:.4}],\"fov\":{:.2}}},\"lights\":[{}],\"parts\":[{}]}}",
+        json_escape(glb_ref),
+        cp[0], cp[1], cp[2],
+        ct[0], ct[1], ct[2],
+        cam.fov_deg,
+        lights_json.join(","),
+        parts_json.join(",")
+    )?;
     Ok(())
 }

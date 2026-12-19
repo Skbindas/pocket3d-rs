@@ -434,12 +434,12 @@ pub fn render_scene(scene: &Scene, width: u32, height: u32, samples: u32) -> Fra
     for part in &scene.parts {
         let mat_idx = mats.len();
         mats.push(part.material.clone());
-        let vnorms = if part.smooth {
-            Some(part.mesh.smooth_vertex_normals())
+        let cnorms = if part.smooth {
+            Some(part.mesh.compute_crease_normals(part.crease_deg))
         } else {
             None
         };
-        for &f in &part.mesh.faces {
+        for (fi, &f) in part.mesh.faces.iter().enumerate() {
             let v0 = part.mesh.vertices[f[0]];
             let v1 = part.mesh.vertices[f[1]];
             let v2 = part.mesh.vertices[f[2]];
@@ -449,8 +449,8 @@ pub fn render_scene(scene: &Scene, width: u32, height: u32, samples: u32) -> Fra
             if normal.len_sq() < 1e-6 {
                 continue;
             }
-            let (n0, n1, n2) = if let Some(ref vn) = vnorms {
-                (vn[f[0]], vn[f[1]], vn[f[2]])
+            let (n0, n1, n2) = if let Some(ref cn) = cnorms {
+                (cn[fi][0], cn[fi][1], cn[fi][2])
             } else {
                 (normal, normal, normal)
             };
@@ -509,42 +509,130 @@ pub fn render_scene(scene: &Scene, width: u32, height: u32, samples: u32) -> Fra
         }
     });
 
-    if scene.render.denoise && width >= 4 && height >= 4 {
-        bilateral_denoise(&mut rgb, width as usize, height as usize);
+    if scene.render.denoise && width >= 8 && height >= 8 {
+        atrous_denoise(&mut rgb, width as usize, height as usize);
+    }
+    if scene.render.bloom > 0.01 && width >= 4 && height >= 4 {
+        apply_bloom(&mut rgb, width as usize, height as usize, scene.render.bloom);
     }
 
     FrameBuffer { width, height, rgb }
 }
 
-/// Edge-preserving 3x3 bilateral denoiser that cleans Monte Carlo path-tracing grain
-/// while preserving crisp object silhouettes and metallic highlights.
-pub fn bilateral_denoise(rgb: &mut [u8], w: usize, h: usize) {
-    let src = rgb.to_vec();
-    let sigma_c_sq = 2.0 * 22.0 * 22.0f32;
-    for y in 1..(h - 1) {
-        for x in 1..(w - 1) {
-            let ci = (y * w + x) * 3;
-            let (cr, cg, cb) = (src[ci] as f32, src[ci + 1] as f32, src[ci + 2] as f32);
-            let (mut sr, mut sg, mut sb, mut sw) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-            for dy in -1isize..=1 {
-                for dx in -1isize..=1 {
-                    let ni = (((y as isize + dy) as usize) * w + (x as isize + dx) as usize) * 3;
-                    let (nr, ng, nb) = (src[ni] as f32, src[ni + 1] as f32, src[ni + 2] as f32);
-                    let dc = (nr - cr) * (nr - cr) + (ng - cg) * (ng - cg) + (nb - cb) * (nb - cb);
-                    let spatial = if dx == 0 && dy == 0 { 1.0 } else if dx == 0 || dy == 0 { 0.72 } else { 0.48 };
-                    let weight = spatial * (-dc / sigma_c_sq).exp();
-                    sr += nr * weight;
-                    sg += ng * weight;
-                    sb += nb * weight;
-                    sw += weight;
+/// Two-pass A-Trous edge-preserving wavelet denoiser (step 1 then step 2).
+/// Removes both fine grain and broader Monte Carlo blotches without blurring edges.
+pub fn atrous_denoise(rgb: &mut [u8], w: usize, h: usize) {
+    let mut tmp = vec![0u8; rgb.len()];
+    for &(step, sigma_c) in &[(1usize, 22.0f32), (2usize, 16.0f32)] {
+        let inv_sc2 = 1.0 / (2.0 * sigma_c * sigma_c);
+        for y in 0..h {
+            for x in 0..w {
+                let ci = (y * w + x) * 3;
+                let (cr, cg, cb) = (rgb[ci] as f32, rgb[ci + 1] as f32, rgb[ci + 2] as f32);
+                let (mut sr, mut sg, mut sb, mut sw) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                for dy in -1isize..=1 {
+                    let ny = (y as isize + dy * step as isize).clamp(0, h as isize - 1) as usize;
+                    for dx in -1isize..=1 {
+                        let nx = (x as isize + dx * step as isize).clamp(0, w as isize - 1) as usize;
+                        let ni = (ny * w + nx) * 3;
+                        let (nr, ng, nb) = (rgb[ni] as f32, rgb[ni + 1] as f32, rgb[ni + 2] as f32);
+                        let dc = (nr - cr) * (nr - cr) + (ng - cg) * (ng - cg) + (nb - cb) * (nb - cb);
+                        let sp = if dx == 0 && dy == 0 { 1.0 } else if dx == 0 || dy == 0 { 0.65 } else { 0.42 };
+                        let wt = sp * (-dc * inv_sc2).exp();
+                        sr += nr * wt;
+                        sg += ng * wt;
+                        sb += nb * wt;
+                        sw += wt;
+                    }
                 }
+                let inv = 1.0 / sw.max(1e-6);
+                tmp[ci] = (sr * inv).clamp(0.0, 255.0) as u8;
+                tmp[ci + 1] = (sg * inv).clamp(0.0, 255.0) as u8;
+                tmp[ci + 2] = (sb * inv).clamp(0.0, 255.0) as u8;
             }
-            let inv = 1.0 / sw.max(1e-6);
-            rgb[ci] = (sr * inv).clamp(0.0, 255.0) as u8;
-            rgb[ci + 1] = (sg * inv).clamp(0.0, 255.0) as u8;
-            rgb[ci + 2] = (sb * inv).clamp(0.0, 255.0) as u8;
+        }
+        rgb.copy_from_slice(&tmp);
+    }
+}
+
+/// Soft highlight bloom pass for glowing bulbs, metallic glints, and bright skies.
+pub fn apply_bloom(rgb: &mut [u8], w: usize, h: usize, strength: f32) {
+    let n = w * h;
+    let mut glow = vec![0.0f32; n * 3];
+    for i in 0..n {
+        let r = rgb[i * 3] as f32;
+        let g = rgb[i * 3 + 1] as f32;
+        let b = rgb[i * 3 + 2] as f32;
+        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if luma > 215.0 {
+            let k = ((luma - 215.0) / 40.0).clamp(0.0, 1.0);
+            glow[i * 3] = r * k;
+            glow[i * 3 + 1] = g * k;
+            glow[i * 3 + 2] = b * k;
         }
     }
+    // Separable 2-pass box blur radius 3 for fast soft halo
+    let mut tmp = vec![0.0f32; n * 3];
+    for y in 0..h {
+        for x in 0..w {
+            let (mut sr, mut sg, mut sb) = (0.0f32, 0.0f32, 0.0f32);
+            for dx in -3isize..=3 {
+                let nx = (x as isize + dx).clamp(0, w as isize - 1) as usize;
+                let idx = (y * w + nx) * 3;
+                sr += glow[idx]; sg += glow[idx + 1]; sb += glow[idx + 2];
+            }
+            let out = (y * w + x) * 3;
+            tmp[out] = sr / 7.0; tmp[out + 1] = sg / 7.0; tmp[out + 2] = sb / 7.0;
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let (mut sr, mut sg, mut sb) = (0.0f32, 0.0f32, 0.0f32);
+            for dy in -3isize..=3 {
+                let ny = (y as isize + dy).clamp(0, h as isize - 1) as usize;
+                let idx = (ny * w + x) * 3;
+                sr += tmp[idx]; sg += tmp[idx + 1]; sb += tmp[idx + 2];
+            }
+            let out = (y * w + x) * 3;
+            rgb[out] = (rgb[out] as f32 + (sr / 7.0) * strength).clamp(0.0, 255.0) as u8;
+            rgb[out + 1] = (rgb[out + 1] as f32 + (sg / 7.0) * strength).clamp(0.0, 255.0) as u8;
+            rgb[out + 2] = (rgb[out + 2] as f32 + (sb / 7.0) * strength).clamp(0.0, 255.0) as u8;
+        }
+    }
+}
+
+/// Pipe rendered frames directly into `ffmpeg` to produce an H.264 YUV420p `.mp4`.
+pub fn write_mp4_ffmpeg(frames: &[FrameBuffer], fps: u32, path: &Path) -> io::Result<()> {
+    use std::process::{Command, Stdio};
+    if frames.is_empty() {
+        return Ok(());
+    }
+    let w = frames[0].width;
+    let h = frames[0].height;
+    let mut child = Command::new("ffmpeg")
+        .args([
+            "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+            "-s", &format!("{}x{}", w, h),
+            "-r", &fps.max(1).to_string(),
+            "-i", "-",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart",
+        ])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        for fb in frames {
+            stdin.write_all(&fb.rgb)?;
+        }
+    }
+    let status = child.wait()?;
+    if !status.success() {
+        return Err(io::Error::new(io::ErrorKind::Other, "ffmpeg exited with non-zero status"));
+    }
+    Ok(())
 }
 
 // --- Pure-Rust PNG Writer (zlib stored blocks, zero dependencies) ---
