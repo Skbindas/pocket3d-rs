@@ -1,22 +1,24 @@
 # Changelog
 
+## [0.4.0] - 2026-12-19
+
+Animation & Video release — verified with **interleaved 5-run back-to-back benchmark vs v0.3.0** (zero regressions; 6/7 kernels faster, 1 tied, **`615 KB`** binary, `8/8` tests, `0` warnings):
+
+- **Declarative DSL Keyframes & Easings**: `key(t0, v0, t1, v1, ...)`, `ease_in`, `ease_out`, `ease_in_out`, `bounce` (`examples/bounce.pipe`).
+- **Animated `.glb` Export**: Real glTF 2.0 `animations[]` (`translation` samplers) — plays natively in Blender, Three.js, Unity & Godot (`5.96 ms` for 24 keyframes).
+- **Temporal Motion Blur**: `--motion-blur N` sub-frame shutter averaging.
+- **Direct `--audio` MP4 Muxing**: `--out clip.mp4 --audio track.mp3` muxes H.264 + AAC in one `ffmpeg` pass (`24f`, `184 KB` in `6.93 s`).
+- **Video Render Benchmark (`pocket3d video-bench`)**: `320×180 @ 4 spp` = **`12.36 FPS`**, `320×180 @ 8 spp` = **`7.90 FPS`**, `480×270 @ 4 spp` = **`6.14 FPS`**, `640×360 @ 4 spp` = **`3.60 FPS`** on Snapdragon 8 Gen 3 (`SM8650`, ARM NEON).
+- **CPU vs GPU Check**: CPU `libx264` verified (`323 ms` for 24f `640×360`); GPU `h264_mediacodec` / `h264_vulkan` unavailable inside CLI sandbox (`gralloc-mapper missing`). Raw data saved in `docs/v040_back_to_back.json`.
+- Fixed `pocket3d bench` header label (`v0.4.0`).
+
 ## [0.3.0] - 2026-12-19
 
-Implemented & verified recommended next features on Android ARM64 (`598 KB` binary, `8/8` tests, `0` warnings):
-
-- **Post-CSG Vertex Welding** (`weld_vertices`): cuts CSG cutout mesh from `392 verts / 114 shells` to `92 verts / 1 shell` while keeping exact volume.
-- **Crease-Angle Smooth Shading** (`smooth(crease_deg)`): sharp beveled edges stay crisp while curved faces blend smoothly in GLB & renders.
-- **4-Wide ARM NEON AABB Packet** (`aabb_hit4_simd`): `0.180 ms` for 40,000 ray-box checks (~222M tests/sec on Cortex-A520).
-- **2-Pass A-Trous Wavelet Denoiser + Soft Bloom** (`bloom=0.22`): cleaner path-traced images at low sample counts.
-- **ISO 10303-21 `.step` AP214 CAD Export** (`35.9 ms`, `328 KB`) + **Three.js / Remotion `.json` manifest**.
-- **Direct `ffmpeg` `.mp4` Pipe** (`--out clip.mp4`): `12` frames H.264 MP4 in `2.40 s`.
-- **FABRIK Inverse Kinematics Solver** in `pocket3d-rig` + MCP tool `pocket3d_ik_solve` (error `0.000001`).
-- **5-Tool MCP Server + Multi-Agent Setup Guide** (`docs/MCP_SETUP.md` for Claude Code, OpenAI Codex, Gemini CLI, Cursor, Antigravity, VS Code).
-- **Cross-Engine Benchmark Runner** (`bench/compare.py`).
+CSG vertex welding, crease normals, 4-wide ARM NEON AABB packet, A-Trous denoiser + bloom, ISO 10303-21 `.step` AP214 CAD export, direct `ffmpeg` MP4 pipe, FABRIK IK, 5-tool MCP server (`docs/MCP_SETUP.md`), and `bench/compare.py`.
 
 ## [0.2.0] - 2026-12-19
 
-Phase 2 release — CSG booleans, smooth shading, procedural shaders, denoising, ARM NEON SIMD, and white-theme benchmarks.
+Phase 2 release — BSP CSG booleans, smooth shading, procedural shaders, denoising, ARM NEON SIMD, and white-theme benchmarks.
 
 ## [0.1.0] - 2026-12-19
 

@@ -1,0 +1,176 @@
+{
+  "v0.3.0": {
+    "eval_ms": {
+      "median": 0.9,
+      "runs": [
+        0.9,
+        0.848,
+        0.729,
+        0.98,
+        1.584
+      ]
+    },
+    "csg_cut_ms": {
+      "median": 0.221,
+      "runs": [
+        0.233,
+        0.186,
+        0.173,
+        0.221,
+        0.306
+      ]
+    },
+    "bevel_box_ms": {
+      "median": 0.005,
+      "runs": [
+        0.004,
+        0.005,
+        0.004,
+        0.006,
+        0.005
+      ]
+    },
+    "neon_40k_ms": {
+      "median": 0.265,
+      "runs": [
+        0.265,
+        0.216,
+        0.19,
+        0.265,
+        0.358
+      ]
+    },
+    "glb_ms": {
+      "median": 1.665,
+      "runs": [
+        1.665,
+        1.439,
+        1.297,
+        1.758,
+        2.192
+      ]
+    },
+    "step_ms": {
+      "median": 39.904,
+      "runs": [
+        39.904,
+        38.058,
+        33.916,
+        43.33,
+        44.418
+      ]
+    },
+    "render_ms": {
+      "median": 206.16,
+      "runs": [
+        196.97,
+        216.79,
+        184.56,
+        206.16,
+        218.27
+      ]
+    }
+  },
+  "v0.4.0": {
+    "eval_ms": {
+      "median": 0.723,
+      "runs": [
+        0.684,
+        0.895,
+        0.723,
+        0.696,
+        0.782
+      ]
+    },
+    "csg_cut_ms": {
+      "median": 0.201,
+      "runs": [
+        0.24,
+        0.21,
+        0.167,
+        0.183,
+        0.201
+      ]
+    },
+    "bevel_box_ms": {
+      "median": 0.005,
+      "runs": [
+        0.006,
+        0.003,
+        0.005,
+        0.004,
+        0.005
+      ]
+    },
+    "neon_40k_ms": {
+      "median": 0.194,
+      "runs": [
+        0.286,
+        0.246,
+        0.193,
+        0.194,
+        0.193
+      ]
+    },
+    "glb_ms": {
+      "median": 1.459,
+      "runs": [
+        1.584,
+        1.463,
+        1.187,
+        1.459,
+        1.385
+      ]
+    },
+    "step_ms": {
+      "median": 39.059,
+      "runs": [
+        42.602,
+        40.427,
+        39.059,
+        36.404,
+        36.866
+      ]
+    },
+    "render_ms": {
+      "median": 204.65,
+      "runs": [
+        204.21,
+        204.65,
+        208.3,
+        208.54,
+        202.45
+      ]
+    }
+  },
+  "delta_pct": {
+    "eval_ms": -19.7,
+    "csg_cut_ms": -9.0,
+    "bevel_box_ms": 0.0,
+    "neon_40k_ms": -26.8,
+    "glb_ms": -12.4,
+    "step_ms": -2.1,
+    "render_ms": -0.7
+  },
+  "video_encode_640x360_24f": {
+    "cpu_libx264": {
+      "ok": true,
+      "median_ms": 323.1,
+      "size_kb": 292.2,
+      "note": "verified"
+    },
+    "gpu_h264_mediacodec": {
+      "ok": false,
+      "median_ms": null,
+      "size_kb": null,
+      "note": "gralloc-mapper is missing"
+    },
+    "vulkan_h264": {
+      "ok": false,
+      "median_ms": null,
+      "size_kb": null,
+      "note": "Conversion failed!"
+    }
+  },
+  "v0.4.0_video_bench": "pocket3d v0.4.0 video-bench [ARM NEON (aarch64)] (12-frame orbit + bounce):\n  320x180 @ 4 spp:   80.9 ms/frame (12.36 FPS) | render=   971 ms | mp4_enc=  149 ms | size=108 KB | ok=true\n  320x180 @ 8 spp:  126.6 ms/frame ( 7.90 FPS) | render=  1519 ms | mp4_enc=  150 ms | size=69 KB | ok=true\n  480x270 @ 4 spp:  162.9 ms/frame ( 6.14 FPS) | render=  1955 ms | mp4_enc=  184 ms | size=226 KB | ok=true\n  640x360 @ 4 spp:  277.7 ms/frame ( 3.60 FPS) | render=  3333 ms | mp4_enc=  275 ms | size=381 KB | ok=true"
+}

@@ -390,7 +390,7 @@ pub fn export_three_manifest(
         .collect();
     writeln!(
         f,
-        "{{\"generator\":\"pocket3d-rs 0.3.0\",\"convention\":\"glTF Y-up\",\"glb\":\"{}\",\"camera\":{{\"position\":[{:.4},{:.4},{:.4}],\"target\":[{:.4},{:.4},{:.4}],\"fov\":{:.2}}},\"lights\":[{}],\"parts\":[{}]}}",
+        "{{\"generator\":\"pocket3d-rs 0.4.0\",\"convention\":\"glTF Y-up\",\"glb\":\"{}\",\"camera\":{{\"position\":[{:.4},{:.4},{:.4}],\"target\":[{:.4},{:.4},{:.4}],\"fov\":{:.2}}},\"lights\":[{}],\"parts\":[{}]}}",
         json_escape(glb_ref),
         cp[0], cp[1], cp[2],
         ct[0], ct[1], ct[2],
@@ -398,5 +398,172 @@ pub fn export_three_manifest(
         lights_json.join(","),
         parts_json.join(",")
     )?;
+    Ok(())
+}
+
+/// Export a glTF 2.0 `.glb` containing per-node translation animation tracks across frames.
+/// Plays natively on timelines in Blender, Three.js, Unity, and Godot.
+pub fn export_animated_glb(
+    base_parts: &[Part],
+    times: &[f32],
+    node_translations_yup: &[Vec<[f32; 3]>],
+    path: &Path,
+) -> io::Result<()> {
+    if times.len() < 2 || base_parts.is_empty() || node_translations_yup.len() != base_parts.len() {
+        return export_glb(base_parts, path);
+    }
+
+    let mut bin: Vec<u8> = Vec::new();
+    let mut buffer_views: Vec<String> = Vec::new();
+    let mut accessors: Vec<String> = Vec::new();
+    let mut materials: Vec<String> = Vec::new();
+    let mut meshes: Vec<String> = Vec::new();
+    let mut nodes: Vec<String> = Vec::new();
+
+    for (idx, part) in base_parts.iter().enumerate() {
+        if part.mesh.faces.is_empty() {
+            continue;
+        }
+        let origin = part.mesh.bbox().center();
+        let pos_offset = bin.len();
+        let mut min_p = [f32::INFINITY; 3];
+        let mut max_p = [f32::NEG_INFINITY; 3];
+        let mut vert_count = 0usize;
+        let crease_norms = if part.smooth {
+            Some(part.mesh.compute_crease_normals(part.crease_deg))
+        } else {
+            None
+        };
+        let mut norms = Vec::with_capacity(part.mesh.faces.len() * 3);
+        for (fi, &f) in part.mesh.faces.iter().enumerate() {
+            let fn_y = part.mesh.tri_cross(f).normalize().to_gltf_yup();
+            for (ci, &vi) in f.iter().enumerate() {
+                let p = part.mesh.vertices[vi].sub(origin).to_gltf_yup();
+                for k in 0..3 {
+                    push_f32(&mut bin, p[k]);
+                    min_p[k] = min_p[k].min(p[k]);
+                    max_p[k] = max_p[k].max(p[k]);
+                }
+                let n = crease_norms.as_ref().map(|c| c[fi][ci].to_gltf_yup()).unwrap_or(fn_y);
+                norms.push(n);
+                vert_count += 1;
+            }
+        }
+        let pos_len = bin.len() - pos_offset;
+        while bin.len() % 4 != 0 { bin.push(0); }
+
+        let norm_offset = bin.len();
+        for n in &norms {
+            push_f32(&mut bin, n[0]);
+            push_f32(&mut bin, n[1]);
+            push_f32(&mut bin, n[2]);
+        }
+        let norm_len = bin.len() - norm_offset;
+        while bin.len() % 4 != 0 { bin.push(0); }
+
+        let idx_offset = bin.len();
+        for i in 0..vert_count { push_u32(&mut bin, i as u32); }
+        let idx_len = bin.len() - idx_offset;
+        while bin.len() % 4 != 0 { bin.push(0); }
+
+        let bv_p = buffer_views.len();
+        buffer_views.push(format!("{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{},\"target\":34962}}", pos_offset, pos_len));
+        let bv_n = buffer_views.len();
+        buffer_views.push(format!("{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{},\"target\":34962}}", norm_offset, norm_len));
+        let bv_i = buffer_views.len();
+        buffer_views.push(format!("{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{},\"target\":34963}}", idx_offset, idx_len));
+
+        let acc_p = accessors.len();
+        accessors.push(format!("{{\"bufferView\":{},\"componentType\":5126,\"count\":{},\"type\":\"VEC3\",\"min\":[{},{},{}],\"max\":[{},{},{}]}}", bv_p, vert_count, min_p[0], min_p[1], min_p[2], max_p[0], max_p[1], max_p[2]));
+        let acc_n = accessors.len();
+        accessors.push(format!("{{\"bufferView\":{},\"componentType\":5126,\"count\":{},\"type\":\"VEC3\"}}", bv_n, vert_count));
+        let acc_i = accessors.len();
+        accessors.push(format!("{{\"bufferView\":{},\"componentType\":5125,\"count\":{},\"type\":\"SCALAR\"}}", bv_i, vert_count));
+
+        let mat = &part.material;
+        let mat_idx = materials.len();
+        materials.push(format!(
+            "{{\"name\":\"{}\",\"pbrMetallicRoughness\":{{\"baseColorFactor\":[{:.4},{:.4},{:.4},1.0],\"metallicFactor\":{:.4},\"roughnessFactor\":{:.4}}}}}",
+            json_escape(&mat.name), mat.color.x.clamp(0.0, 1.0), mat.color.y.clamp(0.0, 1.0), mat.color.z.clamp(0.0, 1.0),
+            mat.metallic.clamp(0.0, 1.0), mat.roughness.clamp(0.0, 1.0)
+        ));
+        let mesh_idx = meshes.len();
+        meshes.push(format!(
+            "{{\"name\":\"{}\",\"primitives\":[{{\"attributes\":{{\"POSITION\":{},\"NORMAL\":{}}},\"indices\":{},\"material\":{}}}]}}",
+            json_escape(&part.name), acc_p, acc_n, acc_i, mat_idx
+        ));
+        let t0 = node_translations_yup[idx][0];
+        nodes.push(format!(
+            "{{\"name\":\"{}\",\"mesh\":{},\"translation\":[{:.5},{:.5},{:.5}]}}",
+            json_escape(&part.name), mesh_idx, t0[0], t0[1], t0[2]
+        ));
+    }
+
+    // Write shared time input accessor
+    let t_offset = bin.len();
+    for &t in times { push_f32(&mut bin, t); }
+    let t_len = bin.len() - t_offset;
+    while bin.len() % 4 != 0 { bin.push(0); }
+    let bv_t = buffer_views.len();
+    buffer_views.push(format!("{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{}}}", t_offset, t_len));
+    let acc_t = accessors.len();
+    accessors.push(format!(
+        "{{\"bufferView\":{},\"componentType\":5126,\"count\":{},\"type\":\"SCALAR\",\"min\":[{:.5}],\"max\":[{:.5}]}}",
+        bv_t, times.len(), times[0], times[times.len() - 1]
+    ));
+
+    let mut samplers: Vec<String> = Vec::new();
+    let mut channels: Vec<String> = Vec::new();
+    for (node_idx, track) in node_translations_yup.iter().enumerate() {
+        let first = track[0];
+        let moved = track.iter().any(|p| {
+            (p[0] - first[0]).abs() > 1e-4 || (p[1] - first[1]).abs() > 1e-4 || (p[2] - first[2]).abs() > 1e-4
+        });
+        if !moved || node_idx >= nodes.len() {
+            continue;
+        }
+        let v_off = bin.len();
+        for p in track {
+            push_f32(&mut bin, p[0]);
+            push_f32(&mut bin, p[1]);
+            push_f32(&mut bin, p[2]);
+        }
+        let v_len = bin.len() - v_off;
+        while bin.len() % 4 != 0 { bin.push(0); }
+        let bv_v = buffer_views.len();
+        buffer_views.push(format!("{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{}}}", v_off, v_len));
+        let acc_v = accessors.len();
+        accessors.push(format!("{{\"bufferView\":{},\"componentType\":5126,\"count\":{},\"type\":\"VEC3\"}}", bv_v, track.len()));
+        let s_idx = samplers.len();
+        samplers.push(format!("{{\"input\":{},\"interpolation\":\"LINEAR\",\"output\":{}}}", acc_t, acc_v));
+        channels.push(format!("{{\"sampler\":{},\"target\":{{\"node\":{},\"path\":\"translation\"}}}}", s_idx, node_idx));
+    }
+
+    let anim_json = if channels.is_empty() {
+        String::new()
+    } else {
+        format!(
+            ",\"animations\":[{{\"name\":\"pocket3d_anim\",\"samplers\":[{}],\"channels\":[{}]}}]",
+            samplers.join(","), channels.join(",")
+        )
+    };
+    let node_indices: String = (0..nodes.len()).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+    let mut json_bytes = format!(
+        "{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"pocket3d-rs 0.4.0\"}},\"scene\":0,\"scenes\":[{{\"nodes\":[{}]}}],\"nodes\":[{}],\"meshes\":[{}],\"materials\":[{}],\"accessors\":[{}],\"bufferViews\":[{}],\"buffers\":[{{\"byteLength\":{}}}]{}}}",
+        node_indices, nodes.join(","), meshes.join(","), materials.join(","), accessors.join(","), buffer_views.join(","), bin.len(), anim_json
+    ).into_bytes();
+    while json_bytes.len() % 4 != 0 { json_bytes.push(b' '); }
+
+    let total_len = 12 + 8 + json_bytes.len() + 8 + bin.len();
+    let mut f = File::create(path)?;
+    f.write_all(b"glTF")?;
+    f.write_all(&2u32.to_le_bytes())?;
+    f.write_all(&(total_len as u32).to_le_bytes())?;
+    f.write_all(&(json_bytes.len() as u32).to_le_bytes())?;
+    f.write_all(&0x4E4F534Au32.to_le_bytes())?;
+    f.write_all(&json_bytes)?;
+    f.write_all(&(bin.len() as u32).to_le_bytes())?;
+    f.write_all(&0x004E4942u32.to_le_bytes())?;
+    f.write_all(&bin)?;
     Ok(())
 }

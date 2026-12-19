@@ -77,6 +77,7 @@ pub struct RenderConfig {
     pub fps: u32,
     pub denoise: bool,
     pub bloom: f32,
+    pub motion_blur: u32,
 }
 
 impl Default for RenderConfig {
@@ -89,6 +90,7 @@ impl Default for RenderConfig {
             fps: 24,
             denoise: true,
             bloom: 0.0,
+            motion_blur: 1,
         }
     }
 }
@@ -481,9 +483,62 @@ impl<'a> Parser<'a> {
                 let x = args[2].as_num(l, "lerp.x")?;
                 Ok(Value::Num(a + (b - a) * x))
             }
-            "ease" => {
+            "ease" | "ease_in_out" => {
                 let x = args[0].as_num(l, "ease")?.clamp(0.0, 1.0);
                 Ok(Value::Num(x * x * (3.0 - 2.0 * x)))
+            }
+            "ease_in" => {
+                let x = args[0].as_num(l, "ease_in")?.clamp(0.0, 1.0);
+                Ok(Value::Num(x * x * x))
+            }
+            "ease_out" => {
+                let x = args[0].as_num(l, "ease_out")?.clamp(0.0, 1.0);
+                let inv = 1.0 - x;
+                Ok(Value::Num(1.0 - inv * inv * inv))
+            }
+            "bounce" => {
+                let x = args[0].as_num(l, "bounce")?.clamp(0.0, 1.0);
+                let n1 = 7.5625;
+                let d1 = 2.75;
+                let v = if x < 1.0 / d1 {
+                    n1 * x * x
+                } else if x < 2.0 / d1 {
+                    let t = x - 1.5 / d1;
+                    n1 * t * t + 0.75
+                } else if x < 2.5 / d1 {
+                    let t = x - 2.25 / d1;
+                    n1 * t * t + 0.9375
+                } else {
+                    let t = x - 2.625 / d1;
+                    n1 * t * t + 0.984375
+                };
+                Ok(Value::Num(v))
+            }
+            "key" => {
+                // key(t0, v0, t1, v1, ...) — smoothstep keyframe curve evaluated at current `t`
+                if args.len() < 4 || args.len() % 2 != 0 {
+                    return Err(format!("line {}: key(t0, v0, t1, v1, ...) needs even count >= 4", l));
+                }
+                let cur_t = match self.vars.get("t") {
+                    Some(Value::Num(v)) => *v,
+                    _ => 0.0,
+                };
+                let mut pairs: Vec<(f64, f64)> = Vec::with_capacity(args.len() / 2);
+                for chunk in args.chunks(2) {
+                    pairs.push((chunk[0].as_num(l, "key.t")?, chunk[1].as_num(l, "key.v")?));
+                }
+                if cur_t <= pairs[0].0 {
+                    return Ok(Value::Num(pairs[0].1));
+                }
+                for w in pairs.windows(2) {
+                    let ((t0, v0), (t1, v1)) = (w[0], w[1]);
+                    if cur_t <= t1 {
+                        let u = ((cur_t - t0) / (t1 - t0).max(1e-9)).clamp(0.0, 1.0);
+                        let e = u * u * (3.0 - 2.0 * u);
+                        return Ok(Value::Num(v0 + (v1 - v0) * e));
+                    }
+                }
+                Ok(Value::Num(pairs.last().unwrap().1))
             }
 
             // Primitives
@@ -615,6 +670,7 @@ impl<'a> Parser<'a> {
                 if let Some(v) = kw.get("fps") { self.scene.render.fps = v.as_num(l, "fps")?.max(1.0) as u32; }
                 if let Some(v) = kw.get("denoise") { self.scene.render.denoise = v.as_num(l, "denoise")? > 0.5; }
                 if let Some(v) = kw.get("bloom") { self.scene.render.bloom = v.as_num(l, "bloom")?.clamp(0.0, 2.0) as f32; }
+                if let Some(v) = kw.get("motion_blur") { self.scene.render.motion_blur = v.as_num(l, "motion_blur")?.clamp(1.0, 8.0) as u32; }
                 Ok(Value::Num(0.0))
             }
             _ => Err(format!("line {}: unknown function '{}'", l, name)),
@@ -763,15 +819,25 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// Evaluate a `.pipe` scene script for a fractional animation frame (supports sub-frame motion blur).
+pub fn eval_script_at(source: &str, frame_f: f64, frames: u32, fps: u32) -> Result<Scene, String> {
+    let mut vars: HashMap<String, Value> = HashMap::new();
+    let fps_f = fps.max(1) as f64;
+    vars.insert("pi".to_string(), Value::Num(PI));
+    vars.insert("frame".to_string(), Value::Num(frame_f));
+    vars.insert("frames".to_string(), Value::Num(frames.max(1) as f64));
+    vars.insert("fps".to_string(), Value::Num(fps_f));
+    vars.insert("t".to_string(), Value::Num(frame_f / fps_f));
+
+    eval_with_vars(source, vars)
+}
+
 /// Evaluate a `.pipe` scene script for a given animation frame context.
 pub fn eval_script(source: &str, ctx: &EvalContext) -> Result<Scene, String> {
-    let mut vars: HashMap<String, Value> = HashMap::new();
-    let fps = ctx.fps.max(1) as f64;
-    vars.insert("pi".to_string(), Value::Num(PI));
-    vars.insert("frame".to_string(), Value::Num(ctx.frame as f64));
-    vars.insert("frames".to_string(), Value::Num(ctx.frames.max(1) as f64));
-    vars.insert("fps".to_string(), Value::Num(fps));
-    vars.insert("t".to_string(), Value::Num(ctx.frame as f64 / fps));
+    eval_script_at(source, ctx.frame as f64, ctx.frames, ctx.fps)
+}
+
+fn eval_with_vars(source: &str, mut vars: HashMap<String, Value>) -> Result<Scene, String> {
 
     let mut scene = Scene {
         parts: Vec::new(),

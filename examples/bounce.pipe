@@ -1,0 +1,8 @@
+# Keyframed bouncing brass sphere with smooth orbit camera + motion blur + MP4 output
+floor = plane(14) | mat("checker", shader="checker")
+h = key(0.0, 0.0, 0.35, 1.35, 0.70, 0.0, 1.0, 0.45, 1.25, 0.0)
+ball = sphere(0.42, segs=28) | on(floor) | move(0, 0, h) | smooth() | mat("brass")
+angle = radians(360 * frame / frames)
+camera((3.2 * sin(angle), -3.2 * cos(angle), 1.65), (0, 0, 0.55), fov=42)
+light((3.2, -2.6, 4.5), color=(1.0, 0.95, 0.86), intensity=28, radius=0.6)
+render(width=320, height=180, samples=8, frames=24, fps=24, denoise=1, motion_blur=2)

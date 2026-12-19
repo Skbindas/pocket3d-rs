@@ -7,25 +7,26 @@ use std::process;
 use std::time::Instant;
 
 use pocket3d_core::{
-    aabb_hit4_simd, check_near_misses, csg_subtract, export_glb, export_obj, export_step,
-    export_stl, export_three_manifest, inspect_part, simd_backend, Mesh, Vec3,
+    aabb_hit4_simd, check_near_misses, csg_subtract, export_animated_glb, export_glb, export_obj,
+    export_step, export_stl, export_three_manifest, inspect_part, simd_backend, Mesh, Vec3,
 };
-use pocket3d_lang::{eval_script, EvalContext, SPEC_TEXT};
+use pocket3d_lang::{eval_script, eval_script_at, EvalContext, SPEC_TEXT};
 use pocket3d_mcp::run_stdio_server;
-use pocket3d_render::{render_scene, write_mp4_ffmpeg, write_png, write_y4m};
+use pocket3d_render::{blend_frames, render_scene, write_mp4_ffmpeg_audio, write_png, write_y4m};
 
 fn print_help() {
     println!(
         "\
-pocket3d 0.3.0 — Pure-Rust 3D modeling, CSG, path-tracing & MCP engine (MIT)
+pocket3d 0.4.0 — Pure-Rust 3D modeling, CSG, animation, path-tracing & MCP engine (MIT)
 SIMD backend: {}
 
 Usage:
   pocket3d spec
-  pocket3d eval <scene.pipe> [--out model.glb|stl|obj|step|json] [--json]
+  pocket3d eval <scene.pipe> [--out model.glb|stl|obj|step|json] [--frames N --fps R] [--json]
   pocket3d inspect <scene.pipe> [--json]
-  pocket3d render <scene.pipe> --out out.png|out.y4m|out.mp4 [--width W] [--height H] [--samples N] [--frames F] [--fps R]
+  pocket3d render <scene.pipe> --out out.png|out.y4m|out.mp4 [--width W] [--height H] [--samples N] [--frames F] [--fps R] [--motion-blur M] [--audio track.mp3]
   pocket3d bench
+  pocket3d video-bench
   pocket3d mcp
 ",
         simd_backend()
@@ -47,7 +48,7 @@ fn main() {
     match cmd {
         "spec" => print!("{}", SPEC_TEXT),
         "--help" | "-h" | "help" => print_help(),
-        "--version" | "-V" => println!("pocket3d 0.3.0 ({})", simd_backend()),
+        "--version" | "-V" => println!("pocket3d 0.4.0 ({})", simd_backend()),
         "mcp" => {
             if let Err(e) = run_stdio_server() {
                 eprintln!("mcp error: {}", e);
@@ -85,7 +86,26 @@ fn main() {
                         );
                         export_three_manifest(&scene.parts, &scene.camera, &scene.lights, &glb_name, p)
                     }
-                    _ => export_glb(&scene.parts, p),
+                    _ => {
+                        let anim_frames: u32 = read_flag(&args, "--frames").and_then(|v| v.parse().ok()).unwrap_or(scene.render.frames);
+                        let anim_fps: u32 = read_flag(&args, "--fps").and_then(|v| v.parse().ok()).unwrap_or(scene.render.fps);
+                        if anim_frames > 1 {
+                            let mut times = Vec::with_capacity(anim_frames as usize);
+                            let mut tracks: Vec<Vec<[f32; 3]>> = vec![Vec::with_capacity(anim_frames as usize); scene.parts.len()];
+                            for fi in 0..anim_frames {
+                                times.push(fi as f32 / anim_fps.max(1) as f32);
+                                let fs_scene = eval_script(&src, &EvalContext { frame: fi, frames: anim_frames, fps: anim_fps }).unwrap();
+                                for (pi, part) in fs_scene.parts.iter().enumerate() {
+                                    if pi < tracks.len() {
+                                        tracks[pi].push(part.mesh.bbox().center().to_gltf_yup());
+                                    }
+                                }
+                            }
+                            export_animated_glb(&scene.parts, &times, &tracks, p)
+                        } else {
+                            export_glb(&scene.parts, p)
+                        }
+                    }
                 };
                 if let Err(e) = res {
                     eprintln!("export error: {}", e);
@@ -135,6 +155,8 @@ fn main() {
             let samples = read_flag(&args, "--samples").and_then(|v| v.parse().ok()).unwrap_or(probe.render.samples);
             let frames = read_flag(&args, "--frames").and_then(|v| v.parse().ok()).unwrap_or(probe.render.frames);
             let fps = read_flag(&args, "--fps").and_then(|v| v.parse().ok()).unwrap_or(probe.render.fps);
+            let motion_blur = read_flag(&args, "--motion-blur").and_then(|v| v.parse().ok()).unwrap_or(probe.render.motion_blur).max(1);
+            let audio_opt = read_flag(&args, "--audio").map(Path::new);
 
             let t0 = Instant::now();
             let out_path = Path::new(out_str);
@@ -143,14 +165,29 @@ fn main() {
             if ext == "y4m" || ext == "mp4" || frames > 1 {
                 let mut bufs = Vec::with_capacity(frames as usize);
                 for f_idx in 0..frames {
-                    let s = eval_script(&src, &EvalContext { frame: f_idx, frames, fps }).unwrap_or_else(|e| {
-                        eprintln!("frame {} error: {}", f_idx, e);
-                        process::exit(1);
-                    });
-                    bufs.push(render_scene(&s, width, height, samples));
+                    if motion_blur > 1 {
+                        let mut subs = Vec::with_capacity(motion_blur as usize);
+                        let spp_sub = (samples / motion_blur).max(1);
+                        for sb in 0..motion_blur {
+                            let frac = (sb as f64 / motion_blur as f64) - 0.5;
+                            let ff = (f_idx as f64 + frac * 0.5).max(0.0);
+                            let s = eval_script_at(&src, ff, frames, fps).unwrap_or_else(|e| {
+                                eprintln!("frame {} error: {}", f_idx, e);
+                                process::exit(1);
+                            });
+                            subs.push(render_scene(&s, width, height, spp_sub));
+                        }
+                        bufs.push(blend_frames(&subs));
+                    } else {
+                        let s = eval_script(&src, &EvalContext { frame: f_idx, frames, fps }).unwrap_or_else(|e| {
+                            eprintln!("frame {} error: {}", f_idx, e);
+                            process::exit(1);
+                        });
+                        bufs.push(render_scene(&s, width, height, samples));
+                    }
                 }
                 if ext == "mp4" {
-                    write_mp4_ffmpeg(&bufs, fps, out_path).unwrap_or_else(|e| {
+                    write_mp4_ffmpeg_audio(&bufs, fps, out_path, audio_opt).unwrap_or_else(|e| {
                         eprintln!("mp4 ffmpeg error: {}", e);
                         process::exit(1);
                     });
@@ -248,7 +285,7 @@ render(width=320, height=180, samples=8, denoise=1, bloom=0.12)
 
             let tris: usize = scene.parts.iter().map(|p| p.mesh.faces.len()).sum();
             println!(
-                "pocket3d v0.3.0 bench [{}] ({} parts, {} tris):\n  eval:       {:.3} ms\n  csg_cut:    {:.3} ms ({} verts, {} tris welded)\n  bevel_box:  {:.3} ms\n  neon_40k:   {:.3} ms (hits={})\n  glb:        {:.3} ms ({} bytes)\n  step:       {:.3} ms ({} bytes)\n  render+at:  {:.2} ms (320x180, 8 spp, A-Trous + bloom)",
+                "pocket3d v0.4.0 bench [{}] ({} parts, {} tris):\n  eval:       {:.3} ms\n  csg_cut:    {:.3} ms ({} verts, {} tris welded)\n  bevel_box:  {:.3} ms\n  neon_40k:   {:.3} ms (hits={})\n  glb:        {:.3} ms ({} bytes)\n  step:       {:.3} ms ({} bytes)\n  render+at:  {:.2} ms (320x180, 8 spp, A-Trous + bloom)",
                 simd_backend(),
                 scene.parts.len(),
                 tris,
@@ -265,6 +302,39 @@ render(width=320, height=180, samples=8, denoise=1, bloom=0.12)
                 step_bytes,
                 render_ms
             );
+        }
+        "video-bench" => {
+            let src = r#"
+floor = plane(14) | mat("checker", shader="checker")
+ball = sphere(0.42, segs=24) | on(floor) | move(0, 0, bounce(abs(sin(radians(180 * t))))) | smooth() | mat("brass")
+angle = radians(360 * frame / frames)
+camera((3.2 * sin(angle), -3.2 * cos(angle), 1.65), (0, 0, 0.55), fov=42)
+light((3.0, -2.5, 4.5), color=(1.0, 0.95, 0.86), intensity=26, radius=0.6)
+render(denoise=1)
+"#;
+            println!("pocket3d v0.4.0 video-bench [{}] (12-frame orbit + bounce):", simd_backend());
+            for &(w, h, spp) in &[(320u32, 180u32, 4u32), (320, 180, 8), (480, 270, 4), (640, 360, 4)] {
+                let nframes = 12u32;
+                let t0 = Instant::now();
+                let mut frames = Vec::with_capacity(nframes as usize);
+                for fi in 0..nframes {
+                    let s = eval_script(src, &EvalContext { frame: fi, frames: nframes, fps: 12 }).unwrap();
+                    frames.push(render_scene(&s, w, h, spp));
+                }
+                let render_ms = t0.elapsed().as_secs_f64() * 1000.0;
+                let mp4 = env::temp_dir().join(format!("p3d_vb_{}x{}.mp4", w, h));
+                let te = Instant::now();
+                let enc_ok = write_mp4_ffmpeg_audio(&frames, 12, &mp4, None).is_ok();
+                let enc_ms = te.elapsed().as_secs_f64() * 1000.0;
+                let sz = fs::metadata(&mp4).map(|m| m.len()).unwrap_or(0);
+                let _ = fs::remove_file(&mp4);
+                let ms_per_frame = render_ms / nframes as f64;
+                let eff_fps = 1000.0 / ms_per_frame.max(1e-6);
+                println!(
+                    "  {}x{} @ {} spp: {:6.1} ms/frame ({:5.2} FPS) | render={:6.0} ms | mp4_enc={:5.0} ms | size={} KB | ok={}",
+                    w, h, spp, ms_per_frame, eff_fps, render_ms, enc_ms, sz / 1024, enc_ok
+                );
+            }
         }
         _ => {
             eprintln!("unknown command: {}", cmd);

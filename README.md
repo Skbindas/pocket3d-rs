@@ -2,19 +2,19 @@
 
 # pocket3d-rs
 
-**A 598 KB pure-Rust 3D modeling, BSP CSG boolean, STEP CAD, path-tracing, FABRIK IK, and 5-tool MCP engine for Android ARM64, Windows, Linux, macOS & AI agents.**
+**A 615 KB pure-Rust 3D modeling, BSP CSG, STEP CAD, keyframed animation, video rendering, and 5-tool MCP engine for Android ARM64, Windows, Linux, macOS & AI agents.**
 
 *Zero external dependencies. 100% MIT License. ARM NEON SIMD. No Blender. No Node. No Chrome.*
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-1a7f37.svg)](LICENSE)
 [![Rust: std-only](https://img.shields.io/badge/rust-0%20dependencies-0969da.svg)](Cargo.toml)
-[![Binary: 598 KB](https://img.shields.io/badge/binary-598%20KB%20(aarch64)-1a7f37.svg)](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.3.0)
+[![Binary: 615 KB](https://img.shields.io/badge/binary-615%20KB%20(aarch64)-1a7f37.svg)](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.4.0)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS-1f2328.svg)](#platform-support-matrix)
 [![MCP Ready](https://img.shields.io/badge/MCP-5%20tools%20(Claude%2FCodex%2FGemini)-8250df.svg)](docs/MCP_SETUP.md)
 
 <br>
 
-![pocket3d-rs v0.3.0 Summary Benchmarks](docs/summary.png)
+![pocket3d-rs v0.4.0 Summary Benchmarks](docs/summary.png)
 
 </div>
 
@@ -201,6 +201,15 @@ args = ["mcp"]
 ---
 
 ## Implemented in v0.3.0 & Next Roadmap
+
+### Completed in v0.4.0 (Verified Back-to-Back vs v0.3.0 on Snapdragon 8 Gen 3 / SM8650)
+- **DSL Keyframes & Easings:** `key(t0, v0, t1, v1, ...)`, `ease_in`, `ease_out`, `ease_in_out`, `bounce` (`examples/bounce.pipe`).
+- **Animated `.glb` Export:** Real glTF 2.0 `animations[]` (`translation` channels) in `5.96 ms` for 24 keyframes — plays natively in Blender, Three.js, Unity & Godot.
+- **Temporal Motion Blur:** `--motion-blur N` sub-frame shutter averaging.
+- **Direct `--audio` MP4 Muxing:** `--out clip.mp4 --audio track.mp3` produces H.264 + AAC MP4 in one `ffmpeg` pass (`24f`, `184 KB` in `6.93 s`).
+- **Video Benchmark (`pocket3d video-bench`):** `320×180 @ 4 spp` = **`12.36 FPS` (`80.9 ms/f`)**, `320×180 @ 8 spp` = **`7.90 FPS`**, `480×270 @ 4 spp` = **`6.14 FPS`**, `640×360 @ 4 spp` = **`3.60 FPS`**.
+- **Interleaved 5-Run Verification (`docs/v040_back_to_back.json`):** Zero regressions vs v0.3.0 — `eval` **`-19.7%` (`0.723 ms`)**, `neon_40k` **`-26.8%` (`0.194 ms`)**, `glb` **`-12.4%` (`1.459 ms`)**, `csg_cut` **`-9.0%` (`0.201 ms`)**, `render+AT+bloom` **`-0.7%` (`204.7 ms`)**. Binary **`615 KB`**.
+- **Honest CPU vs GPU Status:** Path tracing runs 100% on multi-core CPU + ARM NEON. CPU `libx264` (`640×360`, 24f) encodes in **`323 ms`**. Hardware `h264_mediacodec` / `h264_vulkan` require a non-sandboxed Android gralloc surface (unavailable inside CLI sandbox).
 
 ### Completed in v0.3.0 (Verified on Android ARM64)
 - **Post-CSG vertex welding** (`weld_vertices`) — reduced CSG cutout from `392 verts / 114 shells` to `92 verts / 1 shell` with exact volume preserved (`1.6332`).

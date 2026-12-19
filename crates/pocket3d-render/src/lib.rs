@@ -601,28 +601,40 @@ pub fn apply_bloom(rgb: &mut [u8], w: usize, h: usize, strength: f32) {
     }
 }
 
-/// Pipe rendered frames directly into `ffmpeg` to produce an H.264 YUV420p `.mp4`.
+/// Pipe rendered frames directly into `ffmpeg` to produce an H.264 YUV420p `.mp4`,
+/// optionally muxing an audio track (`.mp3`, `.wav`, `.m4a`).
 pub fn write_mp4_ffmpeg(frames: &[FrameBuffer], fps: u32, path: &Path) -> io::Result<()> {
+    write_mp4_ffmpeg_audio(frames, fps, path, None)
+}
+
+pub fn write_mp4_ffmpeg_audio(
+    frames: &[FrameBuffer],
+    fps: u32,
+    path: &Path,
+    audio_path: Option<&Path>,
+) -> io::Result<()> {
     use std::process::{Command, Stdio};
     if frames.is_empty() {
         return Ok(());
     }
     let w = frames[0].width;
     let h = frames[0].height;
-    let mut child = Command::new("ffmpeg")
-        .args([
-            "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-            "-s", &format!("{}x{}", w, h),
-            "-r", &fps.max(1).to_string(),
-            "-i", "-",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p",
-            "-movflags", "+faststart",
-        ])
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args([
+        "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+        "-s", &format!("{}x{}", w, h),
+        "-r", &fps.max(1).to_string(),
+        "-i", "-",
+    ]);
+    if let Some(ap) = audio_path {
+        cmd.arg("-i").arg(ap).args(["-c:a", "aac", "-b:a", "192k", "-shortest"]);
+    }
+    cmd.args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart"])
         .arg(path)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
+        .stderr(Stdio::null());
+    let mut child = cmd.spawn()?;
     if let Some(mut stdin) = child.stdin.take() {
         for fb in frames {
             stdin.write_all(&fb.rgb)?;
@@ -633,6 +645,31 @@ pub fn write_mp4_ffmpeg(frames: &[FrameBuffer], fps: u32, path: &Path) -> io::Re
         return Err(io::Error::new(io::ErrorKind::Other, "ffmpeg exited with non-zero status"));
     }
     Ok(())
+}
+
+/// Average multiple sub-frame renders for smooth temporal motion blur.
+pub fn blend_frames(subframes: &[FrameBuffer]) -> FrameBuffer {
+    if subframes.is_empty() {
+        return FrameBuffer { width: 0, height: 0, rgb: Vec::new() };
+    }
+    if subframes.len() == 1 {
+        return FrameBuffer {
+            width: subframes[0].width,
+            height: subframes[0].height,
+            rgb: subframes[0].rgb.clone(),
+        };
+    }
+    let n = subframes[0].rgb.len();
+    let inv = 1.0 / subframes.len() as f32;
+    let mut rgb = vec![0u8; n];
+    for i in 0..n {
+        let mut s = 0.0f32;
+        for sf in subframes {
+            s += sf.rgb[i] as f32;
+        }
+        rgb[i] = (s * inv).clamp(0.0, 255.0) as u8;
+    }
+    FrameBuffer { width: subframes[0].width, height: subframes[0].height, rgb }
 }
 
 // --- Pure-Rust PNG Writer (zlib stored blocks, zero dependencies) ---
