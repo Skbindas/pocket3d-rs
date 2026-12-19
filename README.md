@@ -128,7 +128,7 @@ flowchart LR
 | Platform | Architecture | Status | Details |
 |---|---|---:|---|
 | **Android** | `aarch64` (`arm64-v8a`) | **Supported (Primary)** | Prebuilt `541 KB` binary in [Release v0.2.0](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.2.0) with **ARM NEON**. |
-| **Linux** | `x86_64` & `aarch64` (musl) | **Supported** | Static builds defined in [`docs/ci-workflows/release.yml`](docs/ci-workflows/release.yml) (works on servers & **Google Colab**). |
+| **Linux** | `x86_64` & `aarch64` (musl) | **Supported** | Static builds defined in [`.github/workflows/release.yml`](.github/workflows/release.yml) (works on servers & **Google Colab**). |
 | **Windows** | `x86_64` (`msvc`) | **Supported** | Native `pocket3d-windows-x86_64.exe` defined in release workflow. |
 | **macOS** | `aarch64` (Apple Silicon) & `x86_64` | **Supported** | Native Mach-O binaries with **ARM NEON** on M-series Macs. |
 | **iPhone (iOS)** | `aarch64-apple-ios` | **Not supported as CLI** | Apple iOS blocks running standalone unsigned CLI binaries on stock devices. *Developers building an iOS app can embed the Rust crates as a static library in Xcode/Swift — no standalone iPhone CLI is distributed.* |
@@ -220,11 +220,11 @@ args = ["mcp"]
 
 ## Enabling GitHub Actions CI
 
-Ready-to-run cross-platform CI (`ci.yml`) and release (`release.yml` — Android ARM64, Windows, Linux x64/ARM64, macOS ARM64/x64) workflows are stored in [`docs/ci-workflows/`](docs/ci-workflows/). To activate them with the `workflow` OAuth scope:
+Ready-to-run cross-platform CI (`ci.yml`) and release (`release.yml` — Android ARM64, Windows, Linux x64/ARM64, macOS ARM64/x64) workflows are stored in [`.github/workflows/`](.github/workflows/). To activate them with the `workflow` OAuth scope:
 
 ```sh
 gh auth refresh -s workflow
-mkdir -p .github/workflows && mv docs/ci-workflows/*.yml .github/workflows/
+mkdir -p .github/workflows && mv .github/workflows/*.yml .github/workflows/
 git add -A && git commit -m "ci: activate cross-platform GitHub Actions" && git push
 ```
 
