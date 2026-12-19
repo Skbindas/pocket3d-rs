@@ -14,7 +14,7 @@
 
 <br>
 
-![pocket3d-rs v0.3.0 Benchmark Report](docs/benchmarks.png)
+![pocket3d-rs v0.3.0 Summary Benchmarks](docs/summary.png)
 
 </div>
 
@@ -39,7 +39,9 @@ Every image below was evaluated and path-traced on a stock **Android ARM64 (`Cor
 
 ## Verified Benchmarks & Engine Comparison
 
-All `pocket3d-rs` measurements are **real multi-run medians** saved in [`docs/benchmark_results.json`](docs/benchmark_results.json) (Android ARM64 Cortex-A520, `8` logical CPUs, `rustc 1.100.1`, `-C target-feature=+neon`, fat LTO, stripped).
+![pocket3d-rs v0.3.0 Detailed Benchmark Report](docs/benchmarks.png)
+
+All `pocket3d-rs` measurements are **real multi-run medians** saved in [`docs/benchmark_results.json`](docs/benchmark_results.json) (Android ARM64 Cortex-A520, `8` logical CPUs, `rustc 1.100.1`, `-C target-feature=+neon`, fat LTO, stripped, **true C `wait4` peak RSS `5.02 MB`**).
 
 ### Side-by-Side Comparison
 
