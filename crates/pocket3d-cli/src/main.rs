@@ -17,7 +17,7 @@ use pocket3d_render::{blend_frames, render_scene, write_mp4_ffmpeg_audio, write_
 fn print_help() {
     println!(
         "\
-pocket3d 0.4.0 — Pure-Rust 3D modeling, CSG, animation, path-tracing & MCP engine (MIT)
+pocket3d 0.4.1 — Pure-Rust 3D modeling, CSG, animation, path-tracing & MCP engine (MIT)
 SIMD backend: {}
 
 Usage:
@@ -48,7 +48,7 @@ fn main() {
     match cmd {
         "spec" => print!("{}", SPEC_TEXT),
         "--help" | "-h" | "help" => print_help(),
-        "--version" | "-V" => println!("pocket3d 0.4.0 ({})", simd_backend()),
+        "--version" | "-V" => println!("pocket3d 0.4.1 ({})", simd_backend()),
         "mcp" => {
             if let Err(e) = run_stdio_server() {
                 eprintln!("mcp error: {}", e);
@@ -285,7 +285,7 @@ render(width=320, height=180, samples=8, denoise=1, bloom=0.12)
 
             let tris: usize = scene.parts.iter().map(|p| p.mesh.faces.len()).sum();
             println!(
-                "pocket3d v0.4.0 bench [{}] ({} parts, {} tris):\n  eval:       {:.3} ms\n  csg_cut:    {:.3} ms ({} verts, {} tris welded)\n  bevel_box:  {:.3} ms\n  neon_40k:   {:.3} ms (hits={})\n  glb:        {:.3} ms ({} bytes)\n  step:       {:.3} ms ({} bytes)\n  render+at:  {:.2} ms (320x180, 8 spp, A-Trous + bloom)",
+                "pocket3d v0.4.1 bench [{}] ({} parts, {} tris):\n  eval:       {:.3} ms\n  csg_cut:    {:.3} ms ({} verts, {} tris welded)\n  bevel_box:  {:.3} ms\n  neon_40k:   {:.3} ms (hits={})\n  glb:        {:.3} ms ({} bytes)\n  step:       {:.3} ms ({} bytes)\n  render+at:  {:.2} ms (320x180, 8 spp, A-Trous + bloom)",
                 simd_backend(),
                 scene.parts.len(),
                 tris,
@@ -312,27 +312,33 @@ camera((3.2 * sin(angle), -3.2 * cos(angle), 1.65), (0, 0, 0.55), fov=42)
 light((3.0, -2.5, 4.5), color=(1.0, 0.95, 0.86), intensity=26, radius=0.6)
 render(denoise=1)
 "#;
-            println!("pocket3d v0.4.0 video-bench [{}] (12-frame orbit + bounce):", simd_backend());
-            for &(w, h, spp) in &[(320u32, 180u32, 4u32), (320, 180, 8), (480, 270, 4), (640, 360, 4)] {
-                let nframes = 12u32;
+            println!("pocket3d v0.4.1 video-bench [{}] (orbit + bounce, multi-core A-Trous LUT):", simd_backend());
+            for &(w, h, spp, nframes) in &[
+                (320u32, 180u32, 4u32, 12u32),
+                (640, 360, 4, 8),
+                (1280, 720, 2, 4),
+                (1280, 720, 4, 4),
+                (1920, 1080, 2, 3),
+                (1920, 1080, 4, 3),
+            ] {
                 let t0 = Instant::now();
                 let mut frames = Vec::with_capacity(nframes as usize);
                 for fi in 0..nframes {
-                    let s = eval_script(src, &EvalContext { frame: fi, frames: nframes, fps: 12 }).unwrap();
+                    let s = eval_script(src, &EvalContext { frame: fi, frames: nframes, fps: 24 }).unwrap();
                     frames.push(render_scene(&s, w, h, spp));
                 }
                 let render_ms = t0.elapsed().as_secs_f64() * 1000.0;
-                let mp4 = env::temp_dir().join(format!("p3d_vb_{}x{}.mp4", w, h));
+                let mp4 = env::temp_dir().join(format!("p3d_vb_{}x{}_{}.mp4", w, h, spp));
                 let te = Instant::now();
-                let enc_ok = write_mp4_ffmpeg_audio(&frames, 12, &mp4, None).is_ok();
+                let enc_ok = write_mp4_ffmpeg_audio(&frames, 24, &mp4, None).is_ok();
                 let enc_ms = te.elapsed().as_secs_f64() * 1000.0;
                 let sz = fs::metadata(&mp4).map(|m| m.len()).unwrap_or(0);
                 let _ = fs::remove_file(&mp4);
                 let ms_per_frame = render_ms / nframes as f64;
                 let eff_fps = 1000.0 / ms_per_frame.max(1e-6);
                 println!(
-                    "  {}x{} @ {} spp: {:6.1} ms/frame ({:5.2} FPS) | render={:6.0} ms | mp4_enc={:5.0} ms | size={} KB | ok={}",
-                    w, h, spp, ms_per_frame, eff_fps, render_ms, enc_ms, sz / 1024, enc_ok
+                    "  {}x{} @ {} spp ({}f): {:6.1} ms/frame ({:5.2} FPS) | mp4_enc={:5.0} ms | size={} KB | ok={}",
+                    w, h, spp, nframes, ms_per_frame, eff_fps, enc_ms, sz / 1024, enc_ok
                 );
             }
         }

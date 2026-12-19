@@ -1,0 +1,135 @@
+{
+  "version": "0.4.1",
+  "device": "Android ARM64 (Snapdragon 8 Gen 3 / SM8650, 8 logical CPUs, ARM NEON)",
+  "compiler": "rustc 1.100.1, RUSTFLAGS=-C target-feature=+neon, fat LTO, stripped",
+  "binary_kb_v040": 615,
+  "binary_kb_v041": 632,
+  "tests_passed": "8/8 (0 warnings)",
+  "optimizations": [
+    "Bvh::occluded early-out boolean shadow rays",
+    "Low-throughput (< 0.04) diffuse bounce early exit",
+    "Multi-core two-pass A-Trous denoiser with 512-entry exp() LUT + integer RGB diffs",
+    "Ray::new_unit avoiding redundant normalize() on shadow & bounce rays",
+    "1025-entry sRGB LUT replacing 6.2M powf() calls at 1080p",
+    "Multi-core apply_bloom separable blur",
+    "Early-out slab test preserved in hit_aabb (validated faster than branchless)"
+  ],
+  "interleaved_ab_5run": {
+    "scene": "examples/bounce.pipe (4 spp, 1 frame, A-Trous denoiser)",
+    "720p_1280x720": {
+      "v040_runs_ms": [
+        993.16,
+        977.09,
+        1182.55,
+        1086.43,
+        1051.59
+      ],
+      "v041_runs_ms": [
+        784.2,
+        746.29,
+        752.93,
+        769.4,
+        800.44
+      ],
+      "v040_median_ms": 1051.59,
+      "v041_median_ms": 769.4,
+      "v041_best_ms": 746.29,
+      "speedup_x": 1.37,
+      "delta_pct": -26.8,
+      "rounds_won": "5/5"
+    },
+    "1080p_1920x1080": {
+      "v040_runs_ms": [
+        2446.66,
+        2591.84,
+        2246.92,
+        2662.96,
+        2496.33
+      ],
+      "v041_runs_ms": [
+        1677.72,
+        1903.21,
+        1692.37,
+        1772.89,
+        1940.12
+      ],
+      "v040_median_ms": 2496.33,
+      "v041_median_ms": 1772.89,
+      "v041_best_ms": 1677.72,
+      "speedup_x": 1.41,
+      "delta_pct": -29.0,
+      "rounds_won": "5/5"
+    },
+    "visual_parity": {
+      "720p_mean_abs_diff": 0.321,
+      "1080p_mean_abs_diff": 0.312,
+      "p95_diff": 1.0,
+      "1080p_psnr_db": 43.5,
+      "1080p_mse": 2.902
+    }
+  },
+  "video_bench_v041": [
+    {
+      "res": "320x180",
+      "spp": 4,
+      "frames": 12,
+      "ms_per_frame": 66.0,
+      "fps": 15.16,
+      "mp4_enc_ms": 144,
+      "size_kb": 82,
+      "v040_ms_per_frame": 80.9
+    },
+    {
+      "res": "640x360",
+      "spp": 4,
+      "frames": 8,
+      "ms_per_frame": 218.8,
+      "fps": 4.57,
+      "mp4_enc_ms": 201,
+      "size_kb": 190,
+      "v040_ms_per_frame": 277.7
+    },
+    {
+      "res": "1280x720",
+      "spp": 2,
+      "frames": 4,
+      "ms_per_frame": 446.2,
+      "fps": 2.24,
+      "mp4_enc_ms": 338,
+      "size_kb": 534
+    },
+    {
+      "res": "1280x720",
+      "spp": 4,
+      "frames": 4,
+      "ms_per_frame": 782.1,
+      "fps": 1.28,
+      "mp4_enc_ms": 223,
+      "size_kb": 346
+    },
+    {
+      "res": "1920x1080",
+      "spp": 2,
+      "frames": 3,
+      "ms_per_frame": 1669.8,
+      "fps": 0.6,
+      "mp4_enc_ms": 627,
+      "size_kb": 878,
+      "note": "tail of continuous 34-frame mobile run"
+    },
+    {
+      "res": "1920x1080",
+      "spp": 4,
+      "frames": 3,
+      "ms_per_frame": 2751.2,
+      "fps": 0.36,
+      "mp4_enc_ms": 512,
+      "size_kb": 575,
+      "note": "thermal throttle tail; cool 5-run A/B median was 1772.89 ms/f (0.56 FPS)"
+    }
+  ],
+  "discarded_experiment": {
+    "change": "branchless hit_aabb (removed early-out if tmax < tmin)",
+    "result": "720p median regressed 982 ms -> 1054 ms, 1080p 2553 ms -> 2692 ms (lost 4/5 rounds each); reverted in v0.4.1"
+  }
+}

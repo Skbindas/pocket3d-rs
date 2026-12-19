@@ -2,19 +2,19 @@
 
 # pocket3d-rs
 
-**A 615 KB pure-Rust 3D modeling, BSP CSG, STEP CAD, keyframed animation, video rendering, and 5-tool MCP engine for Android ARM64, Windows, Linux, macOS & AI agents.**
+**A 632 KB pure-Rust 3D modeling, BSP CSG, STEP CAD, keyframed animation, 720p/1080p video rendering, and 5-tool MCP engine for Android ARM64, Windows, Linux, macOS & AI agents.**
 
 *Zero external dependencies. 100% MIT License. ARM NEON SIMD. No Blender. No Node. No Chrome.*
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-1a7f37.svg)](LICENSE)
 [![Rust: std-only](https://img.shields.io/badge/rust-0%20dependencies-0969da.svg)](Cargo.toml)
-[![Binary: 615 KB](https://img.shields.io/badge/binary-615%20KB%20(aarch64)-1a7f37.svg)](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.4.0)
+[![Binary: 632 KB](https://img.shields.io/badge/binary-632%20KB%20(aarch64)-1a7f37.svg)](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.4.1)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS-1f2328.svg)](#platform-support-matrix)
 [![MCP Ready](https://img.shields.io/badge/MCP-5%20tools%20(Claude%2FCodex%2FGemini)-8250df.svg)](docs/MCP_SETUP.md)
 
 <br>
 
-![pocket3d-rs v0.4.0 Summary Benchmarks](docs/summary.png)
+![pocket3d-rs v0.4.1 Summary Benchmarks](docs/summary.svg)
 
 </div>
 
@@ -39,7 +39,9 @@ Every image below was evaluated and path-traced on a stock **Android ARM64 (`Cor
 
 ## Verified Benchmarks & Engine Comparison
 
-![pocket3d-rs v0.3.0 Detailed Benchmark Report](docs/benchmarks.png)
+![pocket3d-rs v0.4.1 Detailed Benchmark Report](docs/benchmarks.svg)
+
+*(Vector SVGs scale crisply at any zoom level; 3× Retina PNGs are also included at [`docs/summary.png`](docs/summary.png) `3360×3030` and [`docs/benchmarks.png`](docs/benchmarks.png) `3600×2448`.)*
 
 All `pocket3d-rs` measurements are **real multi-run medians** saved in [`docs/benchmark_results.json`](docs/benchmark_results.json) (Android ARM64 Cortex-A520, `8` logical CPUs, `rustc 1.100.1`, `-C target-feature=+neon`, fat LTO, stripped, **true C `wait4` peak RSS `5.02 MB`**).
 
@@ -201,6 +203,26 @@ args = ["mcp"]
 ---
 
 ## Implemented in v0.3.0 & Next Roadmap
+
+### Completed in v0.4.1 (720p & 1080p Optimization — Verified Interleaved 5-Run A/B vs v0.4.0)
+- **Interleaved 5-Run A/B (`docs/v041_720p_1080p_bench.json`, `bounce.pipe`, 4 spp, SM8650):**
+  - **720p (`1280×720`):** `1051.6 ms` → **`769.4 ms` median** (best **`746.3 ms`**) — **`1.37× faster` (`-26.8%`, won 5/5 rounds)**
+  - **1080p (`1920×1080`):** `2496.3 ms` → **`1772.9 ms` median** (best **`1677.7 ms`**) — **`1.41× faster` (`-29.0%`, won 5/5 rounds)**
+  - **Visual parity:** **`43.50 dB` PSNR** (`mean_abs_diff = 0.312/255`, `p95 = 1.0/255`) — zero LUT/denoiser artifacts.
+- **Full `pocket3d video-bench` (CPU multi-core + A-Trous LUT + `libx264` MP4):**
+  - `320×180 @ 4 spp (12f)`: **`66.0 ms/f` (`15.16 FPS`)**, MP4 `144 ms` (`82 KB`) *(was `80.9 ms/f` / `12.36 FPS` in v0.4.0)*
+  - `640×360 @ 4 spp (8f)`: **`218.8 ms/f` (`4.57 FPS`)**, MP4 `201 ms` (`190 KB`) *(was `277.7 ms/f` / `3.60 FPS` in v0.4.0)*
+  - `1280×720 @ 2 spp (4f)`: **`446.2 ms/f` (`2.24 FPS`)**, MP4 `338 ms` (`534 KB`)
+  - `1280×720 @ 4 spp (4f)`: **`782.1 ms/f` (`1.28 FPS`)**, MP4 `223 ms` (`346 KB`)
+  - `1920×1080 @ 2 spp (3f)`: **`1669.8 ms/f` (`0.60 FPS`)**, MP4 `627 ms` (`878 KB`) *(throttled tail of continuous 34f mobile run)*
+  - `1920×1080 @ 4 spp (3f)`: **`2751.2 ms/f` (`0.36 FPS`)**, MP4 `512 ms` (`575 KB`) *(throttled tail; cool 5-run A/B median was **`1772.9 ms/f`**)*
+- **What made it faster (0 external deps, `632 KB` binary, `8/8` tests, `0` warnings):**
+  - Multi-core 2-pass A-Trous denoiser with precomputed 512-entry `exp()` LUT + integer RGB diffs
+  - `Bvh::occluded` early-out boolean shadow rays + low-throughput (`< 0.04`) diffuse bounce exit
+  - `Ray::new_unit` skipping redundant `normalize()` on shadow/bounce rays
+  - 1025-entry sRGB LUT eliminating ~6.2M `powf()` calls per 1080p frame + multi-core `apply_bloom`
+  - Validated & **kept** early-out slab test in `hit_aabb` (removing early-out regressed both 720p & 1080p in 4/5 rounds)
+- **Vector SVG + 3× Retina PNG charts:** Added infinite-resolution `docs/summary.svg` & `docs/benchmarks.svg` plus `3360×3030` / `3600×2448` PNG exports.
 
 ### Completed in v0.4.0 (Verified Back-to-Back vs v0.3.0 on Snapdragon 8 Gen 3 / SM8650)
 - **DSL Keyframes & Easings:** `key(t0, v0, t1, v1, ...)`, `ease_in`, `ease_out`, `ease_in_out`, `bounce` (`examples/bounce.pipe`).

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.1] - 2026-12-19
+
+720p & 1080p rendering optimization release — **won 10/10 interleaved 5-run A/B rounds vs v0.4.0** (`632 KB` binary, `8/8` tests, `0` warnings, **`43.50 dB` PSNR** parity):
+
+- **720p (`1280×720`, 4 spp, A-Trous):** `1051.6 ms` → **`769.4 ms` median** (best **`746.3 ms`**, **`1.37× faster` / `-26.8%`**).
+- **1080p (`1920×1080`, 4 spp, A-Trous):** `2496.3 ms` → **`1772.9 ms` median** (best **`1677.7 ms`**, **`1.41× faster` / `-29.0%`**).
+- **`pocket3d video-bench` extended with 720p & 1080p**:
+  - `320×180 @ 4 spp`: **`66.0 ms/f` (`15.16 FPS`)**, MP4 `144 ms` (`1.23×` vs v0.4.0)
+  - `640×360 @ 4 spp`: **`218.8 ms/f` (`4.57 FPS`)**, MP4 `201 ms` (`1.27×` vs v0.4.0)
+  - `1280×720 @ 2 spp`: **`446.2 ms/f` (`2.24 FPS`)**, MP4 `338 ms`
+  - `1280×720 @ 4 spp`: **`782.1 ms/f` (`1.28 FPS`)**, MP4 `223 ms`
+  - `1920×1080 @ 2 spp`: **`1669.8 ms/f` (`0.60 FPS`)**, MP4 `627 ms` *(throttled tail)*
+  - `1920×1080 @ 4 spp`: **`2751.2 ms/f` (`0.36 FPS`)**, MP4 `512 ms` *(throttled tail; cool A/B median `1772.9 ms/f`)*
+- **Kernel improvements**: `Bvh::occluded` early-out shadow rays, low-throughput (`< 0.04`) diffuse early exit, multi-core 512-entry `exp()` LUT A-Trous denoiser, `Ray::new_unit`, 1025-entry sRGB LUT, multi-core `apply_bloom`, early-out `hit_aabb` preserved (verified faster than branchless), dead-code warning removed.
+- **Razor-sharp vector charts**: Added pure-SVG `docs/summary.svg` & `docs/benchmarks.svg` plus 3× Retina PNGs (`3360×3030`, `3600×2448`) rendered via headless Chromium. Raw data in `docs/v041_720p_1080p_bench.json`.
+
 ## [0.4.0] - 2026-12-19
 
 Animation & Video release — verified with **interleaved 5-run back-to-back benchmark vs v0.3.0** (zero regressions; 6/7 kernels faster, 1 tied, **`615 KB`** binary, `8/8` tests, `0` warnings):

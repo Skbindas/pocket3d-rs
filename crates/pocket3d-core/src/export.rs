@@ -390,7 +390,7 @@ pub fn export_three_manifest(
         .collect();
     writeln!(
         f,
-        "{{\"generator\":\"pocket3d-rs 0.4.0\",\"convention\":\"glTF Y-up\",\"glb\":\"{}\",\"camera\":{{\"position\":[{:.4},{:.4},{:.4}],\"target\":[{:.4},{:.4},{:.4}],\"fov\":{:.2}}},\"lights\":[{}],\"parts\":[{}]}}",
+        "{{\"generator\":\"pocket3d-rs 0.4.1\",\"convention\":\"glTF Y-up\",\"glb\":\"{}\",\"camera\":{{\"position\":[{:.4},{:.4},{:.4}],\"target\":[{:.4},{:.4},{:.4}],\"fov\":{:.2}}},\"lights\":[{}],\"parts\":[{}]}}",
         json_escape(glb_ref),
         cp[0], cp[1], cp[2],
         ct[0], ct[1], ct[2],
@@ -549,7 +549,7 @@ pub fn export_animated_glb(
     };
     let node_indices: String = (0..nodes.len()).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
     let mut json_bytes = format!(
-        "{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"pocket3d-rs 0.4.0\"}},\"scene\":0,\"scenes\":[{{\"nodes\":[{}]}}],\"nodes\":[{}],\"meshes\":[{}],\"materials\":[{}],\"accessors\":[{}],\"bufferViews\":[{}],\"buffers\":[{{\"byteLength\":{}}}]{}}}",
+        "{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"pocket3d-rs 0.4.1\"}},\"scene\":0,\"scenes\":[{{\"nodes\":[{}]}}],\"nodes\":[{}],\"meshes\":[{}],\"materials\":[{}],\"accessors\":[{}],\"bufferViews\":[{}],\"buffers\":[{{\"byteLength\":{}}}]{}}}",
         node_indices, nodes.join(","), meshes.join(","), materials.join(","), accessors.join(","), buffer_views.join(","), bin.len(), anim_json
     ).into_bytes();
     while json_bytes.len() % 4 != 0 { json_bytes.push(b' '); }

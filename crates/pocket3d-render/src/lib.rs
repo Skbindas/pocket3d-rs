@@ -48,6 +48,18 @@ impl Ray {
             ),
         }
     }
+    #[inline]
+    fn new_unit(orig: Vec3, unit_dir: Vec3) -> Self {
+        Self {
+            orig,
+            dir: unit_dir,
+            inv_dir: Vec3::new(
+                if unit_dir.x.abs() > 1e-12 { 1.0 / unit_dir.x } else { f64::INFINITY },
+                if unit_dir.y.abs() > 1e-12 { 1.0 / unit_dir.y } else { f64::INFINITY },
+                if unit_dir.z.abs() > 1e-12 { 1.0 / unit_dir.z } else { f64::INFINITY },
+            ),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -66,7 +78,6 @@ struct Tri {
 }
 
 struct Hit {
-    t: f64,
     pos: Vec3,
     normal: Vec3,
     front_face: bool,
@@ -88,23 +99,26 @@ struct Bvh {
 
 #[inline]
 fn hit_aabb(b: &Aabb, r: &Ray, t_max: f64) -> bool {
-    let mut tmin = 0.0005f64;
-    let mut tmax = t_max;
-    for (o, inv, mn, mx) in [
-        (r.orig.x, r.inv_dir.x, b.min.x, b.max.x),
-        (r.orig.y, r.inv_dir.y, b.min.y, b.max.y),
-        (r.orig.z, r.inv_dir.z, b.min.z, b.max.z),
-    ] {
-        let t0 = (mn - o) * inv;
-        let t1 = (mx - o) * inv;
-        let (t0, t1) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
-        tmin = tmin.max(t0);
-        tmax = tmax.min(t1);
-        if tmax < tmin {
-            return false;
-        }
-    }
-    true
+    let tx0 = (b.min.x - r.orig.x) * r.inv_dir.x;
+    let tx1 = (b.max.x - r.orig.x) * r.inv_dir.x;
+    let (mut tmin, mut tmax) = if tx0 <= tx1 { (tx0, tx1) } else { (tx1, tx0) };
+    if tmin < 0.0005 { tmin = 0.0005; }
+    if tmax > t_max { tmax = t_max; }
+    if tmax < tmin { return false; }
+
+    let ty0 = (b.min.y - r.orig.y) * r.inv_dir.y;
+    let ty1 = (b.max.y - r.orig.y) * r.inv_dir.y;
+    let (tymin, tymax) = if ty0 <= ty1 { (ty0, ty1) } else { (ty1, ty0) };
+    if tymin > tmin { tmin = tymin; }
+    if tymax < tmax { tmax = tymax; }
+    if tmax < tmin { return false; }
+
+    let tz0 = (b.min.z - r.orig.z) * r.inv_dir.z;
+    let tz1 = (b.max.z - r.orig.z) * r.inv_dir.z;
+    let (tzmin, tzmax) = if tz0 <= tz1 { (tz0, tz1) } else { (tz1, tz0) };
+    if tzmin > tmin { tmin = tzmin; }
+    if tzmax < tmax { tmax = tzmax; }
+    tmax >= tmin
 }
 
 #[inline]
@@ -225,13 +239,42 @@ impl Bvh {
             let front_face = r.dir.dot(t.normal) < 0.0;
             let normal = if front_face { geom_n } else { geom_n.mul(-1.0) };
             Hit {
-                t: closest_t,
                 pos,
                 normal,
                 front_face,
                 mat_idx: t.mat_idx,
             }
         })
+    }
+
+    /// Fast boolean shadow-ray occlusion test — exits immediately on the first blocking triangle.
+    #[inline]
+    fn occluded(&self, r: &Ray, max_dist: f64) -> bool {
+        if self.nodes.is_empty() {
+            return false;
+        }
+        let mut stack = [0usize; 64];
+        let mut sp = 1usize;
+        stack[0] = 0;
+        while sp > 0 {
+            sp -= 1;
+            let node = &self.nodes[stack[sp]];
+            if !hit_aabb(&node.bbox, r, max_dist) {
+                continue;
+            }
+            if node.count > 0 {
+                for t in &self.tris[node.start..node.start + node.count] {
+                    if hit_tri(t, r, max_dist).is_some() {
+                        return true;
+                    }
+                }
+            } else if sp + 2 <= stack.len() {
+                stack[sp] = node.left;
+                stack[sp + 1] = node.right;
+                sp += 2;
+            }
+        }
+        false
     }
 }
 
@@ -343,12 +386,8 @@ fn trace(
                 let l_dir = to_l.mul(1.0 / dist.max(1e-6));
                 let ndotl = hit.normal.dot(l_dir);
                 if ndotl > 0.0 {
-                    let s_ray = Ray::new(hit.pos.add(hit.normal.mul(0.001)), l_dir);
-                    let occluded = match bvh.intersect(&s_ray) {
-                        Some(sh) => sh.t < dist - 0.01,
-                        None => false,
-                    };
-                    if !occluded {
+                    let s_ray = Ray::new_unit(hit.pos.add(hit.normal.mul(0.001)), l_dir);
+                    if !bvh.occluded(&s_ray, dist - 0.01) {
                         let atten = light.intensity / (dist * dist + 1.0);
                         let diffuse_w = (1.0 - mat.metallic) / PI;
                         radiance = radiance.add(
@@ -387,11 +426,14 @@ fn trace(
                 break;
             }
             throughput = throughput.mul_vec(albedo);
-            ray = Ray::new(hit.pos.add(hit.normal.mul(0.001)), next_dir);
+            ray = Ray::new_unit(hit.pos.add(hit.normal.mul(0.001)), next_dir);
         } else {
             let diff_dir = hit.normal.add(random_in_unit_sphere(rng).normalize()).normalize();
             throughput = throughput.mul_vec(albedo).mul(0.88);
-            ray = Ray::new(hit.pos.add(hit.normal.mul(0.001)), diff_dir);
+            if throughput.x.max(throughput.y).max(throughput.z) < 0.04 {
+                break;
+            }
+            ray = Ray::new_unit(hit.pos.add(hit.normal.mul(0.001)), diff_dir);
         }
     }
 
@@ -409,14 +451,28 @@ fn aces_tonemap(x: f64) -> f64 {
 }
 
 #[inline]
-fn to_srgb_u8(linear: f64) -> u8 {
+fn srgb_lut() -> &'static [u8; 1025] {
+    use std::sync::OnceLock;
+    static LUT: OnceLock<[u8; 1025]> = OnceLock::new();
+    LUT.get_or_init(|| {
+        let mut table = [0u8; 1025];
+        for (i, slot) in table.iter_mut().enumerate() {
+            let mapped = i as f64 / 1024.0;
+            let srgb = if mapped <= 0.0031308 {
+                12.92 * mapped
+            } else {
+                1.055 * mapped.powf(1.0 / 2.4) - 0.055
+            };
+            *slot = (srgb.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        }
+        table
+    })
+}
+
+#[inline]
+fn to_srgb_u8_lut(linear: f64, lut: &[u8; 1025]) -> u8 {
     let mapped = aces_tonemap(linear.max(0.0));
-    let srgb = if mapped <= 0.0031308 {
-        12.92 * mapped
-    } else {
-        1.055 * mapped.powf(1.0 / 2.4) - 0.055
-    };
-    (srgb.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+    lut[(mapped * 1024.0 + 0.5) as usize]
 }
 
 /// Rendered RGB8 image buffer.
@@ -478,6 +534,7 @@ pub fn render_scene(scene: &Scene, width: u32, height: u32, samples: u32) -> Fra
     let mut rgb = vec![0u8; (width * height * 3) as usize];
     let inv_spp = 1.0 / samples.max(1) as f64;
 
+    let srgb = srgb_lut();
     thread::scope(|scope| {
         for (chunk_idx, band) in rgb.chunks_mut(rows_per_chunk * width as usize * 3).enumerate() {
             let y_start = chunk_idx * rows_per_chunk;
@@ -500,9 +557,9 @@ pub fn render_scene(scene: &Scene, width: u32, height: u32, samples: u32) -> Fra
                             sum = sum.add(trace(ray, bvh_ref, mats_ref, lights_ref, sky_ref, &mut rng, 4));
                         }
                         let off = (local_y * width as usize + x) * 3;
-                        band[off] = to_srgb_u8(sum.x * inv_spp);
-                        band[off + 1] = to_srgb_u8(sum.y * inv_spp);
-                        band[off + 2] = to_srgb_u8(sum.z * inv_spp);
+                        band[off] = to_srgb_u8_lut(sum.x * inv_spp, srgb);
+                        band[off + 1] = to_srgb_u8_lut(sum.y * inv_spp, srgb);
+                        band[off + 2] = to_srgb_u8_lut(sum.z * inv_spp, srgb);
                     }
                 }
             });
@@ -519,86 +576,163 @@ pub fn render_scene(scene: &Scene, width: u32, height: u32, samples: u32) -> Fra
     FrameBuffer { width, height, rgb }
 }
 
-/// Two-pass A-Trous edge-preserving wavelet denoiser (step 1 then step 2).
-/// Removes both fine grain and broader Monte Carlo blotches without blurring edges.
+/// Multi-core two-pass A-Trous edge-preserving wavelet denoiser with precomputed exp() LUT.
+/// Eliminates millions of transcendentals per 720p/1080p frame while preserving sharp edges.
 pub fn atrous_denoise(rgb: &mut [u8], w: usize, h: usize) {
+    let n_threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(h).max(1);
+    let rows_per_chunk = (h + n_threads - 1) / n_threads;
     let mut tmp = vec![0u8; rgb.len()];
+
     for &(step, sigma_c) in &[(1usize, 22.0f32), (2usize, 16.0f32)] {
+        // 512-entry exp LUT covering dc in [0, 6 * 2 * sigma_c^2]
+        let max_dc = 12.0 * sigma_c * sigma_c;
+        let inv_step = 511.0 / max_dc;
         let inv_sc2 = 1.0 / (2.0 * sigma_c * sigma_c);
-        for y in 0..h {
-            for x in 0..w {
-                let ci = (y * w + x) * 3;
-                let (cr, cg, cb) = (rgb[ci] as f32, rgb[ci + 1] as f32, rgb[ci + 2] as f32);
-                let (mut sr, mut sg, mut sb, mut sw) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-                for dy in -1isize..=1 {
-                    let ny = (y as isize + dy * step as isize).clamp(0, h as isize - 1) as usize;
-                    for dx in -1isize..=1 {
-                        let nx = (x as isize + dx * step as isize).clamp(0, w as isize - 1) as usize;
-                        let ni = (ny * w + nx) * 3;
-                        let (nr, ng, nb) = (rgb[ni] as f32, rgb[ni + 1] as f32, rgb[ni + 2] as f32);
-                        let dc = (nr - cr) * (nr - cr) + (ng - cg) * (ng - cg) + (nb - cb) * (nb - cb);
-                        let sp = if dx == 0 && dy == 0 { 1.0 } else if dx == 0 || dy == 0 { 0.65 } else { 0.42 };
-                        let wt = sp * (-dc * inv_sc2).exp();
-                        sr += nr * wt;
-                        sg += ng * wt;
-                        sb += nb * wt;
-                        sw += wt;
-                    }
-                }
-                let inv = 1.0 / sw.max(1e-6);
-                tmp[ci] = (sr * inv).clamp(0.0, 255.0) as u8;
-                tmp[ci + 1] = (sg * inv).clamp(0.0, 255.0) as u8;
-                tmp[ci + 2] = (sb * inv).clamp(0.0, 255.0) as u8;
-            }
+        let mut lut = [0.0f32; 512];
+        for (i, slot) in lut.iter_mut().enumerate() {
+            let dc = i as f32 / inv_step;
+            *slot = (-dc * inv_sc2).exp();
         }
+
+        let src_ref: &[u8] = rgb;
+        let lut_ref = &lut;
+        thread::scope(|scope| {
+            for (ci, band) in tmp.chunks_mut(rows_per_chunk * w * 3).enumerate() {
+                let y_start = ci * rows_per_chunk;
+                scope.spawn(move || {
+                    let rc = band.len() / (w * 3);
+                    for ly in 0..rc {
+                        let y = y_start + ly;
+                        for x in 0..w {
+                            let idx = (y * w + x) * 3;
+                            let cr = src_ref[idx] as i32;
+                            let cg = src_ref[idx + 1] as i32;
+                            let cb = src_ref[idx + 2] as i32;
+                            let (mut sr, mut sg, mut sb, mut sw) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                            for dy in -1isize..=1 {
+                                let ny = (y as isize + dy * step as isize).clamp(0, h as isize - 1) as usize;
+                                let row_off = ny * w;
+                                for dx in -1isize..=1 {
+                                    let nx = (x as isize + dx * step as isize).clamp(0, w as isize - 1) as usize;
+                                    let ni = (row_off + nx) * 3;
+                                    let nr = src_ref[ni] as i32;
+                                    let ng = src_ref[ni + 1] as i32;
+                                    let nb = src_ref[ni + 2] as i32;
+                                    let dr = nr - cr;
+                                    let dg = ng - cg;
+                                    let db = nb - cb;
+                                    let dc = (dr * dr + dg * dg + db * db) as f32;
+                                    let li = ((dc * inv_step) as usize).min(511);
+                                    let sp = if dx == 0 && dy == 0 { 1.0 } else if dx == 0 || dy == 0 { 0.65 } else { 0.42 };
+                                    let wt = sp * lut_ref[li];
+                                    sr += nr as f32 * wt;
+                                    sg += ng as f32 * wt;
+                                    sb += nb as f32 * wt;
+                                    sw += wt;
+                                }
+                            }
+                            let inv = 1.0 / sw.max(1e-6);
+                            let out = (ly * w + x) * 3;
+                            band[out] = (sr * inv).clamp(0.0, 255.0) as u8;
+                            band[out + 1] = (sg * inv).clamp(0.0, 255.0) as u8;
+                            band[out + 2] = (sb * inv).clamp(0.0, 255.0) as u8;
+                        }
+                    }
+                });
+            }
+        });
         rgb.copy_from_slice(&tmp);
     }
 }
 
-/// Soft highlight bloom pass for glowing bulbs, metallic glints, and bright skies.
+/// Multi-core soft highlight bloom pass for glowing bulbs, metallic glints, and bright skies.
 pub fn apply_bloom(rgb: &mut [u8], w: usize, h: usize, strength: f32) {
-    let n = w * h;
-    let mut glow = vec![0.0f32; n * 3];
-    for i in 0..n {
-        let r = rgb[i * 3] as f32;
-        let g = rgb[i * 3 + 1] as f32;
-        let b = rgb[i * 3 + 2] as f32;
-        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        if luma > 215.0 {
-            let k = ((luma - 215.0) / 40.0).clamp(0.0, 1.0);
-            glow[i * 3] = r * k;
-            glow[i * 3 + 1] = g * k;
-            glow[i * 3 + 2] = b * k;
+    let n_threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(h).max(1);
+    let rows_per_chunk = (h + n_threads - 1) / n_threads;
+    let mut glow = vec![0.0f32; w * h * 3];
+    let src_ref: &[u8] = rgb;
+    thread::scope(|scope| {
+        for (ci, band) in glow.chunks_mut(rows_per_chunk * w * 3).enumerate() {
+            let y_start = ci * rows_per_chunk;
+            scope.spawn(move || {
+                let rc = band.len() / (w * 3);
+                for ly in 0..rc {
+                    let row = (y_start + ly) * w * 3;
+                    let dst = ly * w * 3;
+                    for x in 0..w {
+                        let i = row + x * 3;
+                        let r = src_ref[i] as f32;
+                        let g = src_ref[i + 1] as f32;
+                        let b = src_ref[i + 2] as f32;
+                        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                        if luma > 215.0 {
+                            let k = ((luma - 215.0) / 40.0).clamp(0.0, 1.0);
+                            let o = dst + x * 3;
+                            band[o] = r * k;
+                            band[o + 1] = g * k;
+                            band[o + 2] = b * k;
+                        }
+                    }
+                }
+            });
         }
-    }
-    // Separable 2-pass box blur radius 3 for fast soft halo
-    let mut tmp = vec![0.0f32; n * 3];
-    for y in 0..h {
-        for x in 0..w {
-            let (mut sr, mut sg, mut sb) = (0.0f32, 0.0f32, 0.0f32);
-            for dx in -3isize..=3 {
-                let nx = (x as isize + dx).clamp(0, w as isize - 1) as usize;
-                let idx = (y * w + nx) * 3;
-                sr += glow[idx]; sg += glow[idx + 1]; sb += glow[idx + 2];
-            }
-            let out = (y * w + x) * 3;
-            tmp[out] = sr / 7.0; tmp[out + 1] = sg / 7.0; tmp[out + 2] = sb / 7.0;
+    });
+    // Separable 2-pass box blur radius 3 (multi-core)
+    let mut tmp = vec![0.0f32; w * h * 3];
+    let glow_ref: &[f32] = &glow;
+    let inv7 = 1.0f32 / 7.0;
+    thread::scope(|scope| {
+        for (ci, band) in tmp.chunks_mut(rows_per_chunk * w * 3).enumerate() {
+            let y_start = ci * rows_per_chunk;
+            scope.spawn(move || {
+                let rc = band.len() / (w * 3);
+                for ly in 0..rc {
+                    let y = y_start + ly;
+                    let row = y * w;
+                    for x in 0..w {
+                        let (mut sr, mut sg, mut sb) = (0.0f32, 0.0f32, 0.0f32);
+                        for dx in -3isize..=3 {
+                            let nx = (x as isize + dx).clamp(0, w as isize - 1) as usize;
+                            let idx = (row + nx) * 3;
+                            sr += glow_ref[idx];
+                            sg += glow_ref[idx + 1];
+                            sb += glow_ref[idx + 2];
+                        }
+                        let out = (ly * w + x) * 3;
+                        band[out] = sr * inv7;
+                        band[out + 1] = sg * inv7;
+                        band[out + 2] = sb * inv7;
+                    }
+                }
+            });
         }
-    }
-    for y in 0..h {
-        for x in 0..w {
-            let (mut sr, mut sg, mut sb) = (0.0f32, 0.0f32, 0.0f32);
-            for dy in -3isize..=3 {
-                let ny = (y as isize + dy).clamp(0, h as isize - 1) as usize;
-                let idx = (ny * w + x) * 3;
-                sr += tmp[idx]; sg += tmp[idx + 1]; sb += tmp[idx + 2];
-            }
-            let out = (y * w + x) * 3;
-            rgb[out] = (rgb[out] as f32 + (sr / 7.0) * strength).clamp(0.0, 255.0) as u8;
-            rgb[out + 1] = (rgb[out + 1] as f32 + (sg / 7.0) * strength).clamp(0.0, 255.0) as u8;
-            rgb[out + 2] = (rgb[out + 2] as f32 + (sb / 7.0) * strength).clamp(0.0, 255.0) as u8;
+    });
+    let tmp_ref: &[f32] = &tmp;
+    thread::scope(|scope| {
+        for (ci, band) in rgb.chunks_mut(rows_per_chunk * w * 3).enumerate() {
+            let y_start = ci * rows_per_chunk;
+            scope.spawn(move || {
+                let rc = band.len() / (w * 3);
+                for ly in 0..rc {
+                    let y = y_start + ly;
+                    for x in 0..w {
+                        let (mut sr, mut sg, mut sb) = (0.0f32, 0.0f32, 0.0f32);
+                        for dy in -3isize..=3 {
+                            let ny = (y as isize + dy).clamp(0, h as isize - 1) as usize;
+                            let idx = (ny * w + x) * 3;
+                            sr += tmp_ref[idx];
+                            sg += tmp_ref[idx + 1];
+                            sb += tmp_ref[idx + 2];
+                        }
+                        let out = (ly * w + x) * 3;
+                        band[out] = (band[out] as f32 + sr * inv7 * strength).clamp(0.0, 255.0) as u8;
+                        band[out + 1] = (band[out + 1] as f32 + sg * inv7 * strength).clamp(0.0, 255.0) as u8;
+                        band[out + 2] = (band[out + 2] as f32 + sb * inv7 * strength).clamp(0.0, 255.0) as u8;
+                    }
+                }
+            });
         }
-    }
+    });
 }
 
 /// Pipe rendered frames directly into `ffmpeg` to produce an H.264 YUV420p `.mp4`,

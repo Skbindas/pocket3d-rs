@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="816" viewBox="0 0 1200 816">
+<rect width="1200" height="816" fill="#FFFFFF"/>
+<style>
+  .sans { font-family: "DejaVu Sans", Roboto, -apple-system, Arial, sans-serif; }
+  .mono { font-family: "DejaVu Sans Mono", "Droid Sans Mono", monospace; }
+  .eyebrow { font-size: 12px; font-weight: 700; fill: #1A7F37; letter-spacing: 0.4px; }
+  .title { font-size: 26px; font-weight: 700; fill: #1F2328; }
+  .subtitle { font-size: 13.5px; fill: #57606A; }
+  .pill { font-size: 10.5px; font-weight: 700; text-anchor: middle; }
+  .ctitle { font-size: 18px; font-weight: 700; fill: #1F2328; }
+  .csub { font-size: 10.8px; fill: #57606A; }
+  .th { font-size: 10.8px; font-weight: 700; fill: #57606A; }
+  .td { font-size: 11.8px; font-weight: 700; fill: #1F2328; }
+  .tm { font-size: 10.8px; fill: #57606A; }
+  .tmb { font-size: 10.8px; font-weight: 700; fill: #1F2328; }
+  .tmd { font-size: 10.5px; font-weight: 700; }
+  .blbl { font-size: 11.8px; font-weight: 700; fill: #1F2328; }
+  .bmeta { font-size: 9.8px; fill: #57606A; text-anchor: end; }
+  .note { font-size: 10.2px; fill: #57606A; }
+  .foot { font-size: 10.5px; fill: #57606A; }
+</style>
+<text x="44" y="38" class="sans eyebrow">BACK-TO-BACK VERIFIED REPORT  •  v0.4.0 vs v0.4.1  •  720p &amp; 1080p OPTIMIZATION</text>
+<text x="44" y="72" class="sans title">pocket3d-rs v0.4.1 — 720p &amp; 1080p Benchmarks</text>
+<text x="44" y="96" class="sans subtitle">Interleaved 5-run medians on Android ARM64 (SM8650, NEON)  |  Multi-Core A-Trous LUT · Fast Shadow Rays · sRGB LUT</text>
+<rect x="854" y="49" width="126" height="27" rx="13.5" fill="#DAFBE1" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="917.0" y="66.5" class="sans pill" fill="#1A7F37">632 KB BINARY</text>
+<rect x="990" y="49" width="74" height="27" rx="13.5" fill="#DDF4FF" stroke="#0969DA" stroke-width="1.3"/>
+<text x="1027.0" y="66.5" class="sans pill" fill="#0969DA">0 DEPS</text>
+<rect x="1074" y="49" width="82" height="27" rx="13.5" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.3"/>
+<text x="1115.0" y="66.5" class="sans pill" fill="#57606A">MIT LICENSE</text>
+<line x1="44" y1="117" x2="1156" y2="117" stroke="#D0D7DE" stroke-width="1.3"/>
+<rect x="44" y="136" width="544" height="362" rx="11" fill="#FAFCFF" stroke="#D0D7DE" stroke-width="1.3"/>
+<text x="66" y="168" class="sans ctitle">Interleaved 5-Run A/B: v0.4.0 vs v0.4.1</text>
+<text x="66" y="187" class="sans csub">Lower is better  •  Same device, same thermal state  •  bounce.pipe (4 spp)</text>
+<text x="66" y="218" class="sans th">Resolution / Metric</text>
+<text x="256" y="218" class="sans th">v0.4.0</text>
+<text x="348" y="218" class="sans th">v0.4.1</text>
+<text x="440" y="218" class="sans th">Speedup</text>
+<line x1="66" y1="228" x2="566" y2="228" stroke="#E1E4E8" stroke-width="1.2"/>
+<text x="66" y="250" class="sans td">1280x720 (4 spp, med)</text>
+<text x="256" y="250" class="mono tm">1051.6 ms</text>
+<text x="348" y="250" class="mono tmb">769.4 ms</text>
+<text x="440" y="250" class="mono tmd" fill="#1A7F37">1.37x (-26.8%)</text>
+<line x1="66" y1="260" x2="566" y2="260" stroke="#EEF1F4" stroke-width="1"/>
+<text x="66" y="280" class="sans td">1280x720 (best run)</text>
+<text x="256" y="280" class="mono tm">977.1 ms</text>
+<text x="348" y="280" class="mono tmb">746.3 ms</text>
+<text x="440" y="280" class="mono tmd" fill="#1A7F37">1.31x (-23.6%)</text>
+<line x1="66" y1="290" x2="566" y2="290" stroke="#EEF1F4" stroke-width="1"/>
+<text x="66" y="310" class="sans td">1920x1080 (4 spp, med)</text>
+<text x="256" y="310" class="mono tm">2496.3 ms</text>
+<text x="348" y="310" class="mono tmb">1772.9 ms</text>
+<text x="440" y="310" class="mono tmd" fill="#1A7F37">1.41x (-29.0%)</text>
+<line x1="66" y1="320" x2="566" y2="320" stroke="#EEF1F4" stroke-width="1"/>
+<text x="66" y="340" class="sans td">1920x1080 (best run)</text>
+<text x="256" y="340" class="mono tm">2246.9 ms</text>
+<text x="348" y="340" class="mono tmb">1677.7 ms</text>
+<text x="440" y="340" class="mono tmd" fill="#1A7F37">1.34x (-25.3%)</text>
+<line x1="66" y1="350" x2="566" y2="350" stroke="#EEF1F4" stroke-width="1"/>
+<text x="66" y="370" class="sans td">320x180 video-bench</text>
+<text x="256" y="370" class="mono tm">80.9 ms/f</text>
+<text x="348" y="370" class="mono tmb">66.0 ms/f</text>
+<text x="440" y="370" class="mono tmd" fill="#0969DA">1.23x (15.2 FPS)</text>
+<line x1="66" y1="380" x2="566" y2="380" stroke="#EEF1F4" stroke-width="1"/>
+<text x="66" y="400" class="sans td">640x360 video-bench</text>
+<text x="256" y="400" class="mono tm">277.7 ms/f</text>
+<text x="348" y="400" class="mono tmb">218.8 ms/f</text>
+<text x="440" y="400" class="mono tmd" fill="#0969DA">1.27x (4.6 FPS)</text>
+<line x1="66" y1="410" x2="566" y2="410" stroke="#EEF1F4" stroke-width="1"/>
+<text x="66" y="430" class="sans td">1080p Visual PSNR</text>
+<text x="256" y="430" class="mono tm">baseline</text>
+<text x="348" y="430" class="mono tmb">43.50 dB</text>
+<text x="440" y="430" class="mono tmd" fill="#57606A">p95 diff 1/255</text>
+<line x1="66" y1="454" x2="566" y2="454" stroke="#E1E4E8" stroke-width="1.2"/>
+<text x="66" y="476" class="sans" font-size="11.5" font-weight="700" fill="#1A7F37">Result: v0.4.1 won 10 / 10 interleaved rounds (5/5 720p, 5/5 1080p).</text>
+<rect x="612" y="136" width="544" height="362" rx="11" fill="#FAFCFF" stroke="#D0D7DE" stroke-width="1.3"/>
+<text x="634" y="168" class="sans ctitle">Video Render Speed (pocket3d video-bench)</text>
+<text x="634" y="187" class="sans csub">Orbit + bounce animation  •  Multi-core CPU + A-Trous LUT + libx264 MP4</text>
+<text x="634" y="222" class="sans blbl">320x180 @ 4 spp (12f)</text>
+<text x="1134" y="222" class="sans bmeta">66.0 ms/f  •  15.16 FPS  •  82 KB MP4</text>
+<rect x="634" y="229" width="500" height="14" rx="7" fill="#EAEEF2"/>
+<rect x="634" y="229" width="480.0" height="14" rx="7" fill="#1A7F37"/>
+<text x="634" y="261" class="sans blbl">640x360 @ 4 spp (8f)</text>
+<text x="1134" y="261" class="sans bmeta">218.8 ms/f  •  4.57 FPS  •  190 KB MP4</text>
+<rect x="634" y="268" width="500" height="14" rx="7" fill="#EAEEF2"/>
+<rect x="634" y="268" width="320.0" height="14" rx="7" fill="#0969DA"/>
+<text x="634" y="300" class="sans blbl">1280x720 @ 2 spp (4f)</text>
+<text x="1134" y="300" class="sans bmeta">446.2 ms/f  •  2.24 FPS  •  534 KB MP4</text>
+<rect x="634" y="307" width="500" height="14" rx="7" fill="#EAEEF2"/>
+<rect x="634" y="307" width="220.0" height="14" rx="7" fill="#9A6700"/>
+<text x="634" y="339" class="sans blbl">1280x720 @ 4 spp (4f)</text>
+<text x="1134" y="339" class="sans bmeta">782.1 ms/f  •  1.28 FPS  •  346 KB MP4</text>
+<rect x="634" y="346" width="500" height="14" rx="7" fill="#EAEEF2"/>
+<rect x="634" y="346" width="150.0" height="14" rx="7" fill="#BC4C00"/>
+<text x="634" y="378" class="sans blbl">1920x1080 @ 2 spp (3f)*</text>
+<text x="1134" y="378" class="sans bmeta">1669.8 ms/f  •  0.60 FPS  •  878 KB MP4</text>
+<rect x="634" y="385" width="500" height="14" rx="7" fill="#EAEEF2"/>
+<rect x="634" y="385" width="95.0" height="14" rx="7" fill="#CF222E"/>
+<text x="634" y="417" class="sans blbl">1920x1080 @ 4 spp (A/B med)</text>
+<text x="1134" y="417" class="sans bmeta">1772.9 ms/f  •  0.56 FPS  •  575 KB MP4</text>
+<rect x="634" y="424" width="500" height="14" rx="7" fill="#EAEEF2"/>
+<rect x="634" y="424" width="85.0" height="14" rx="7" fill="#8250DF"/>
+<line x1="634" y1="454" x2="1134" y2="454" stroke="#E1E4E8" stroke-width="1.2"/>
+<text x="634" y="476" class="sans" font-size="11.2" font-weight="700" fill="#0969DA">MP4 encode: 144 ms (180p) · 338 ms (720p) · 512 ms (1080p) via libx264.</text>
+<rect x="44" y="520" width="1112" height="224" rx="11" fill="#FAFCFF" stroke="#D0D7DE" stroke-width="1.3"/>
+<text x="66" y="551" class="sans ctitle">What Made v0.4.1 Faster (Pure Rust · 0 External Dependencies · 100% MIT)</text>
+<text x="66" y="570" class="sans csub">SoC: Snapdragon 8 Gen 3 (SM8650)  •  8/8 unit tests  •  0 compiler warnings  •  Raw JSON: docs/v041_720p_1080p_bench.json</text>
+<rect x="66.0" y="592" width="169" height="89" rx="8" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<path d="M 66.0 600 Q 66.0 592 74.0 592 L 227.0 592 Q 235.0 592 235.0 600 Z" fill="#1A7F37"/>
+<text x="78.0" y="618" class="sans" font-size="10.2" font-weight="700" fill="#57606A">A-Trous Denoiser</text>
+<text x="78.0" y="643" class="sans" font-size="15.2" font-weight="700" fill="#1A7F37">Multi-Core + LUT</text>
+<text x="78.0" y="665" class="sans" font-size="9.5" fill="#57606A">512-entry exp() table</text>
+<rect x="245.8" y="592" width="169" height="89" rx="8" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<path d="M 245.8 600 Q 245.8 592 253.8 592 L 406.8 592 Q 414.8 592 414.8 600 Z" fill="#0969DA"/>
+<text x="257.8" y="618" class="sans" font-size="10.2" font-weight="700" fill="#57606A">Shadow Rays</text>
+<text x="257.8" y="643" class="sans" font-size="15.2" font-weight="700" fill="#0969DA">Bvh::occluded</text>
+<text x="257.8" y="665" class="sans" font-size="9.5" fill="#57606A">Early-out first blocker</text>
+<rect x="425.6" y="592" width="169" height="89" rx="8" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<path d="M 425.6 600 Q 425.6 592 433.6 592 L 586.6 592 Q 594.6 592 594.6 600 Z" fill="#9A6700"/>
+<text x="437.6" y="618" class="sans" font-size="10.2" font-weight="700" fill="#57606A">sRGB Tone Map</text>
+<text x="437.6" y="643" class="sans" font-size="15.2" font-weight="700" fill="#9A6700">1025-Entry LUT</text>
+<text x="437.6" y="665" class="sans" font-size="9.5" fill="#57606A">6.2M powf() removed</text>
+<rect x="605.4" y="592" width="169" height="89" rx="8" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<path d="M 605.4 600 Q 605.4 592 613.4 592 L 766.4 592 Q 774.4 592 774.4 600 Z" fill="#1A7F37"/>
+<text x="617.4" y="618" class="sans" font-size="10.2" font-weight="700" fill="#57606A">Ray Dispatch</text>
+<text x="617.4" y="643" class="sans" font-size="15.2" font-weight="700" fill="#1A7F37">Ray::new_unit</text>
+<text x="617.4" y="665" class="sans" font-size="9.5" fill="#57606A">Skip redundant sqrt()</text>
+<rect x="785.2" y="592" width="169" height="89" rx="8" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<path d="M 785.2 600 Q 785.2 592 793.2 592 L 946.2 592 Q 954.2 592 954.2 600 Z" fill="#8250DF"/>
+<text x="797.2" y="618" class="sans" font-size="10.2" font-weight="700" fill="#57606A">Slab Check</text>
+<text x="797.2" y="643" class="sans" font-size="15.2" font-weight="700" fill="#8250DF">Early-Out Kept</text>
+<text x="797.2" y="665" class="sans" font-size="9.5" fill="#57606A">Faster than branchless</text>
+<rect x="965.0" y="592" width="169" height="89" rx="8" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<path d="M 965.0 600 Q 965.0 592 973.0 592 L 1126.0 592 Q 1134.0 592 1134.0 600 Z" fill="#CF222E"/>
+<text x="977.0" y="618" class="sans" font-size="10.2" font-weight="700" fill="#57606A">GPU PathTrace</text>
+<text x="977.0" y="643" class="sans" font-size="15.2" font-weight="700" fill="#CF222E">Roadmap</text>
+<text x="977.0" y="665" class="sans" font-size="9.5" fill="#57606A">CPU NEON active today</text>
+<text x="66" y="708" class="sans note">Honest note: *1080p @ 2 spp video-bench ran at the throttled tail of a continuous 34-frame mobile run; cool 5-run A/B hit 1678 ms best at 4 spp.</text>
+<text x="66" y="726" class="sans note">Path tracing runs 100% on CPU (multi-core + ARM NEON). Hardware MediaCodec/Vulkan encode requires a non-sandboxed Android surface.</text>
+<line x1="44" y1="764" x2="1156" y2="764" stroke="#D0D7DE" stroke-width="1.3"/>
+<text x="44" y="786" class="sans foot">Measured on Snapdragon 8 Gen 3 (SM8650). Re-run anytime: ./target/release/pocket3d bench &amp;&amp; ./target/release/pocket3d video-bench</text>
+<text x="1156" y="786" class="sans" font-size="11.2" font-weight="700" fill="#0969DA" text-anchor="end">github.com/Skbindas/pocket3d-rs</text>
+</svg>
