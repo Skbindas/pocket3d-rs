@@ -1,0 +1,118 @@
+{
+  "timestamp_utc": "2026-12-20T09:01:55.065796+00:00",
+  "device": "MSI Thin GF63 12UC (i5-12450H, Windows 11 x86_64)",
+  "base_binary_bytes": 581120,
+  "opt_binary_bytes": 580608,
+  "opt_binary_kb": 567.0,
+  "geometry_checks": {
+    "csg_block": {
+      "base": {
+        "verts": 34,
+        "tris": 64,
+        "volume": 2.126528,
+        "watertight": true,
+        "glb_bytes": 72524
+      },
+      "opt": {
+        "verts": 34,
+        "tris": 64,
+        "volume": 2.126528,
+        "watertight": true,
+        "glb_bytes": 71852
+      }
+    },
+    "csg_showcase": {
+      "base": {
+        "verts": 92,
+        "tris": 164,
+        "volume": 1.633158,
+        "watertight": false,
+        "glb_bytes": 96868
+      },
+      "opt": {
+        "verts": 92,
+        "tris": 164,
+        "volume": 1.633158,
+        "watertight": false,
+        "glb_bytes": 96868
+      }
+    }
+  },
+  "ab_7run_interleaved": {
+    "csg_block_eval_glb_ms": {
+      "base_median_ms": 5.433,
+      "opt_median_ms": 2.042,
+      "speedup_x": 2.66,
+      "delta_pct": -62.4,
+      "rounds_won": "7/7",
+      "base_runs_ms": [
+        5.638,
+        5.494,
+        6.945,
+        5.027,
+        4.167,
+        3.927,
+        5.433
+      ],
+      "opt_runs_ms": [
+        2.007,
+        1.886,
+        2.062,
+        1.69,
+        2.708,
+        2.042,
+        2.662
+      ]
+    },
+    "csg_showcase_eval_glb_ms": {
+      "base_median_ms": 2.615,
+      "opt_median_ms": 2.258,
+      "speedup_x": 1.16,
+      "delta_pct": -13.7,
+      "rounds_won": "5/7",
+      "base_runs_ms": [
+        2.615,
+        2.858,
+        3.288,
+        2.255,
+        4.004,
+        2.179,
+        2.506
+      ],
+      "opt_runs_ms": [
+        2.258,
+        4.113,
+        2.35,
+        2.844,
+        1.678,
+        1.963,
+        2.171
+      ]
+    },
+    "kernel_csg_cut_ms": {
+      "base_median_ms": 0.16,
+      "opt_median_ms": 0.091,
+      "speedup_x": 1.76,
+      "delta_pct": -43.1,
+      "rounds_won": "7/7",
+      "base_runs_ms": [
+        0.402,
+        0.16,
+        0.128,
+        0.204,
+        0.133,
+        0.203,
+        0.145
+      ],
+      "opt_runs_ms": [
+        0.093,
+        0.078,
+        0.087,
+        0.096,
+        0.076,
+        0.091,
+        0.091
+      ]
+    }
+  }
+}

@@ -110,6 +110,12 @@ Ran all three **official SHA256-verified binaries** on the **exact same laptop**
 - `desk_scene` → GLB: **`34.09 ms`** (`4.70 MB` WS) vs `39.54 ms` (`5.52 MB` WS) — **`pocket3d` faster & lighter**
 - `csg_block` → GLB: `42.83 ms` (`5.31 MB` WS) vs **`33.96 ms`** (`5.62 MB` WS) — `Sculta` faster on single CSG cut
 
+**BSP CSG Boolean Optimization (`docs/csg_opt_ab_bench.json`, interleaved 7-run A/B on Windows `i5-12450H`):**
+Removed the redundant full BSP tree rebuild used only to flip polygons in `csg_subtract` / `csg_intersect` (replaced with an `O(n)` `p.flip()` loop), switched `BspNode::build` / `clip_polygons` to move ownership instead of cloning polygons, and added a 16-entry stack buffer for vertex classification in `split_polygon_owned`:
+- **`csg_block` (bevel box \ 32-seg cyl → GLB):** `5.433 ms` → **`2.042 ms`** (**`2.66×` faster, `-62.4%`, won `7/7`**, exact `V=34, F=64, vol=2.126528, WT=true`)
+- **`csg_showcase.pipe` (eval + GLB):** `2.615 ms` → **`2.258 ms`** (**`1.16×` faster, `-13.7%`, won `5/7`**, exact `vol=1.633158`)
+- **`csg_cut` kernel (`pocket3d bench`):** `0.160 ms` → **`0.091 ms`** (**`1.76×` faster, `-43.1%`, won `7/7`**)
+
 ---
 
 ### Windows Laptop vs Android ARM64 & Bit-Exact Optimization A/B (`v0.4.1+`)

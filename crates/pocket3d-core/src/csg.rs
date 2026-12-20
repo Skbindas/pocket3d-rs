@@ -30,11 +30,10 @@ impl Plane {
         self.w = -self.w;
     }
 
-    fn split_polygon(
+    fn split_polygon_owned(
         &self,
-        poly: &Polygon,
-        coplanar_front: &mut Vec<Polygon>,
-        coplanar_back: &mut Vec<Polygon>,
+        poly: Polygon,
+        coplanar: Option<&mut Vec<Polygon>>,
         front: &mut Vec<Polygon>,
         back: &mut Vec<Polygon>,
     ) {
@@ -43,9 +42,18 @@ impl Plane {
         const BACK: u8 = 2;
         const SPANNING: u8 = 3;
 
+        let n = poly.verts.len();
+        let mut stack_types = [0u8; 16];
+        let mut heap_types: Vec<u8>;
+        let types: &mut [u8] = if n <= 16 {
+            &mut stack_types[..n]
+        } else {
+            heap_types = vec![0u8; n];
+            &mut heap_types[..]
+        };
+
         let mut poly_type = 0u8;
-        let mut types = Vec::with_capacity(poly.verts.len());
-        for &v in &poly.verts {
+        for (i, &v) in poly.verts.iter().enumerate() {
             let t = self.normal.dot(v) - self.w;
             let vt = if t < -EPS {
                 BACK
@@ -55,25 +63,26 @@ impl Plane {
                 COPLANAR
             };
             poly_type |= vt;
-            types.push(vt);
+            types[i] = vt;
         }
 
         match poly_type {
             COPLANAR => {
-                if self.normal.dot(poly.plane.normal) > 0.0 {
-                    coplanar_front.push(poly.clone());
+                if let Some(co) = coplanar {
+                    co.push(poly);
+                } else if self.normal.dot(poly.plane.normal) > 0.0 {
+                    front.push(poly);
                 } else {
-                    coplanar_back.push(poly.clone());
+                    back.push(poly);
                 }
             }
-            FRONT => front.push(poly.clone()),
-            BACK => back.push(poly.clone()),
+            FRONT => front.push(poly),
+            BACK => back.push(poly),
             SPANNING => {
-                let mut f = Vec::new();
-                let mut b = Vec::new();
-                let n = poly.verts.len();
+                let mut f = Vec::with_capacity(n + 1);
+                let mut b = Vec::with_capacity(n + 1);
                 for i in 0..n {
-                    let j = (i + 1) % n;
+                    let j = if i + 1 == n { 0 } else { i + 1 };
                     let ti = types[i];
                     let tj = types[j];
                     let vi = poly.verts[i];
@@ -181,13 +190,9 @@ impl BspNode {
         };
         let mut front = Vec::new();
         let mut back = Vec::new();
-        let mut co_f = Vec::new();
-        let mut co_b = Vec::new();
-        for p in &polygons {
-            plane.split_polygon(p, &mut co_f, &mut co_b, &mut front, &mut back);
+        for p in polygons {
+            plane.split_polygon_owned(p, None, &mut front, &mut back);
         }
-        front.extend(co_f);
-        back.extend(co_b);
         if let Some(ref f) = self.front {
             front = f.clip_polygons(front);
         }
@@ -210,13 +215,13 @@ impl BspNode {
         }
     }
 
-    fn all_polygons(&self, out: &mut Vec<Polygon>) {
-        out.extend(self.polygons.iter().cloned());
-        if let Some(ref f) = self.front {
-            f.all_polygons(out);
+    fn into_all_polygons(self, out: &mut Vec<Polygon>) {
+        out.extend(self.polygons);
+        if let Some(f) = self.front {
+            f.into_all_polygons(out);
         }
-        if let Some(ref b) = self.back {
-            b.all_polygons(out);
+        if let Some(b) = self.back {
+            b.into_all_polygons(out);
         }
     }
 
@@ -225,8 +230,6 @@ impl BspNode {
             return;
         }
         // Choose a split plane near the middle of the slice for balanced trees.
-        let mut stack: Vec<(usize, Vec<Polygon>)> = Vec::new();
-        let _ = &mut stack;
         if self.plane.is_none() {
             let pick = polygons.len() / 2;
             self.plane = Some(polygons[pick].plane.clone());
@@ -234,13 +237,9 @@ impl BspNode {
         let plane = self.plane.clone().unwrap();
         let mut front = Vec::new();
         let mut back = Vec::new();
-        let mut co_f = Vec::new();
-        let mut co_b = Vec::new();
-        for p in &polygons {
-            plane.split_polygon(p, &mut co_f, &mut co_b, &mut front, &mut back);
+        for p in polygons {
+            plane.split_polygon_owned(p, Some(&mut self.polygons), &mut front, &mut back);
         }
-        self.polygons.extend(co_f);
-        self.polygons.extend(co_b);
         if !front.is_empty() {
             if self.front.is_none() {
                 self.front = Some(Box::new(BspNode::new()));
@@ -332,8 +331,8 @@ pub fn csg_union(a: &Mesh, b: &Mesh) -> Mesh {
     node_b.clip_to(&node_a);
     node_b.invert();
     let mut polys = Vec::new();
-    node_a.all_polygons(&mut polys);
-    node_b.all_polygons(&mut polys);
+    node_a.into_all_polygons(&mut polys);
+    node_b.into_all_polygons(&mut polys);
     polygons_to_mesh(polys)
 }
 
@@ -348,13 +347,13 @@ pub fn csg_subtract(a: &Mesh, b: &Mesh) -> Mesh {
     node_b.clip_to(&node_a);
     node_b.invert();
     let mut polys = Vec::new();
-    node_a.all_polygons(&mut polys);
-    node_b.all_polygons(&mut polys);
-    let mut out = BspNode::from_polygons(polys);
-    out.invert();
-    let mut final_polys = Vec::new();
-    out.all_polygons(&mut final_polys);
-    polygons_to_mesh(final_polys)
+    node_a.into_all_polygons(&mut polys);
+    node_b.into_all_polygons(&mut polys);
+    // Flip polygons directly in O(n) instead of rebuilding a redundant BSP tree.
+    for p in &mut polys {
+        p.flip();
+    }
+    polygons_to_mesh(polys)
 }
 
 /// Exact CSG intersection (`A ∩ B`).
@@ -367,13 +366,12 @@ pub fn csg_intersect(a: &Mesh, b: &Mesh) -> Mesh {
     node_a.clip_to(&node_b);
     node_b.clip_to(&node_a);
     let mut polys = Vec::new();
-    node_a.all_polygons(&mut polys);
-    node_b.all_polygons(&mut polys);
-    let mut out = BspNode::from_polygons(polys);
-    out.invert();
-    let mut final_polys = Vec::new();
-    out.all_polygons(&mut final_polys);
-    polygons_to_mesh(final_polys)
+    node_a.into_all_polygons(&mut polys);
+    node_b.into_all_polygons(&mut polys);
+    for p in &mut polys {
+        p.flip();
+    }
+    polygons_to_mesh(polys)
 }
 
 #[cfg(test)]
