@@ -82,6 +82,36 @@ All `pocket3d-rs` measurements are **real multi-run medians** saved in [`docs/be
 
 > **Methodology & fairness note:** Upstream values for Bob, Sculta 0.4.8, and Blender 4.0.2 come from Bob's published benchmark table (`bench/results/BLENDER.md`, 4-core x86-64 Linux VM, 31-part geometric mean). `pocket3d-rs` values were measured on a stock Android ARM64 Cortex-A520 phone (5-part, 2,322-triangle scene with dynamic mobile CPU frequency scaling). Cross-device numbers indicate order-of-magnitude speed and footprint — not an identical same-machine harness run.
 
+### True Same-Machine 3-Way Benchmark: `pocket3d-rs` vs `Bob v0.1.10` vs `Sculta v0.4.7`
+
+Ran all three **official SHA256-verified binaries** on the **exact same laptop** (`MSI Thin GF63 12UC`, `Intel Core i5-12450H`, 12 logical CPUs, WSL2 `Ubuntu-24.04` Linux x86_64, 1 warmup + 5 interleaved runs, Peak RSS via `/usr/bin/time -f '%M'`). Raw JSON: [`docs/three_way_same_machine_bench.json`](docs/three_way_same_machine_bench.json). *(Bob & Sculta were permanently deleted from disk immediately after benchmarking.)*
+
+![Same-Machine 3-Way Benchmark Chart](docs/three_way_benchmark.png)
+
+![Actual Same-Machine Renders Comparison](docs/three_way_renders.png)
+
+![Animated 3-Way Benchmark Race](docs/three_way_benchmark.gif)
+
+*(Vector SVG: [`docs/three_way_benchmark.svg`](docs/three_way_benchmark.svg) · H.264 MP4 Video: [`docs/three_way_benchmark.mp4`](docs/three_way_benchmark.mp4) `960×540`, `123.6 KB`, `10.8 s`)*
+
+| Metric (WSL2 Linux x86_64, identical hardware) | **`pocket3d v0.4.1`** | `Bob v0.1.10` | `Sculta v0.4.7` | Winner |
+|---|---:|---:|---:|---|
+| **Single binary size** | **837.9 KB** *(Win: **567.5 KB**)* | 1.06 MB *(no Win bin)* | 3.92 MB *(Win: 4.52 MB)* | **`pocket3d`** |
+| **Cold start (`--version`, 10 runs)** | 3.68 ms *(0.38 MB RSS)* | **2.82 ms** *(0.25 MB)* | 3.60 ms *(0.62 MB)* | `Bob` |
+| **`csg_block` (bevel box \ cyl → GLB)** | 13.21 ms *(1.88 MB RSS)* | **5.14 ms** *(1.38 MB)* | 8.23 ms *(3.12 MB, 6 KB GLB)* | `Bob` |
+| **`desk_scene` (5 parts → GLB)** | **9.14 ms (1.00 MB RSS)** | 14.85 ms *(2.38 MB)* | 22.44 ms *(3.23 MB)* | **`pocket3d` (1.62× vs Bob, 2.46× vs Sculta)** |
+| **Path trace `320×180 @ 8 spp`** | **187.45 ms (2.00 MB RSS)** | 260.23 ms *(12.97 MB)* | *raster only* | **`pocket3d` (1.39× faster, 6.5× less RAM)** |
+| **Path trace `640×360 @ 16 spp`** | **1427.7 ms (2.67 MB RSS)** | 1690.4 ms *(41.75 MB)* | *raster only* | **`pocket3d` (1.18× faster, 15.6× less RAM)** |
+| **Path trace `1280×720 @ 4 spp`** | **1369.0 ms (10.70 MB RSS)** | 2244.7 ms *(159.87 MB)* | *raster only* | **`pocket3d` (1.64× faster, 14.9× less RAM)** |
+| **Raster preview (`512×512 iso`)** | *path tracer* | *path tracer* | 30.89 ms *(5.73 MB)* | *(different renderer type)* |
+
+**Native Windows 11 x86_64 (`pocket3d.exe` `cf9b085` vs `sculta.exe` `v0.4.7`, Bob has no Windows binary):**
+- Binary size: **`567.5 KB`** (`pocket3d.exe`) vs **`4.52 MB`** (`sculta.exe`) — **`8.15×` smaller**
+- `desk_scene` → GLB: **`34.09 ms`** (`4.70 MB` WS) vs `39.54 ms` (`5.52 MB` WS) — **`pocket3d` faster & lighter**
+- `csg_block` → GLB: `42.83 ms` (`5.31 MB` WS) vs **`33.96 ms`** (`5.62 MB` WS) — `Sculta` faster on single CSG cut
+
+---
+
 ### Windows Laptop vs Android ARM64 & Bit-Exact Optimization A/B (`v0.4.1+`)
 
 ![pocket3d-rs Mobile vs Laptop & Bit-Exact Optimization A/B](docs/mobile_vs_laptop.png)
