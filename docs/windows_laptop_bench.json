@@ -1,0 +1,480 @@
+{
+  "version": "0.4.1",
+  "timestamp_utc": "2026-12-20T08:01:04.665397+00:00",
+  "git_commit": "9a7aed50ba625b0ddd88cb2804e8f44821f31c64",
+  "platform": "Windows x86_64 Laptop",
+  "device": "MSI Thin GF63 12UC",
+  "cpu": "12th Gen Intel(R) Core(TM) i5-12450H (8 cores, 12 logical CPUs)",
+  "ram_gib": 15.71,
+  "gpus": [
+    "NVIDIA GeForce RTX 3050 Laptop GPU (4 GB VRAM, 45W TGP, Driver 617.42)",
+    "Intel(R) UHD Graphics (Driver 31.0.101.5592)"
+  ],
+  "os": "Windows 11 Home Single Language (10.0.26300, AMD64)",
+  "compiler": "rustc 1.96.0 (ac68faa20 2026-05-25) (default release: opt-level=3, fat LTO, codegen-units=1, stripped, panic=abort)",
+  "ffmpeg": "ffmpeg version 9.0.2-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+  "simd_backend": "x86_64 SSE2/scalar",
+  "gpu_path_tracing_note": "pocket3d-rs v0.4.1 path tracing runs 100% on multi-core CPU (std::thread::scope). No CUDA/Vulkan/WebGPU ray-tracing backend exists yet; the RTX 3050 GPU and Intel UHD iGPU are exercised only by FFmpeg hardware video encoding (h264_nvenc / h264_qsv).",
+  "binary_bytes": 575488,
+  "binary_kb": 562.0,
+  "binary_mb": 0.549,
+  "tests_passed": "8/8 (0 warnings)",
+  "power_state": "AC plugged in (PowerOnline=true), Windows Balanced power plan",
+  "notes": {
+    "simd_40k_aabb_ms": "Reported 0.000 ms on x86_64 SSE2/scalar because LLVM constant-folded the compile-time-constant loop inputs in `pocket3d bench` when using the portable scalar branch (ARM NEON intrinsics prevent folding on aarch64).",
+    "thermal_throttling": "Runs 1-2 of bounce_1080p_4spp completed in 1436-1463 ms (faster than SM8650's 1772.9 ms), then runs 4-5 slowed to 3634-3874 ms under sustained laptop load (MSI Thin GF63 Balanced plan). A separate cool `video-bench` rerun reproduced 137.5 ms/f at 320x180 and 401.2 ms/f at 640x360, throttling toward 4143.7 ms/f at the 1080p 4 spp tail.",
+    "vulkan_h264": "FFmpeg 9.0.2 h264_vulkan exited with 0 packets written on this Windows driver; CPU libx264, NVIDIA h264_nvenc, and Intel h264_qsv all succeeded."
+  },
+  "video_bench_cool_rerun": [
+    {
+      "res": "320x180",
+      "spp": 4,
+      "frames": 12,
+      "ms_per_frame": 137.5,
+      "fps": 7.27,
+      "mp4_enc_ms": 224,
+      "size_kb": 82,
+      "ok": true
+    },
+    {
+      "res": "640x360",
+      "spp": 4,
+      "frames": 8,
+      "ms_per_frame": 401.2,
+      "fps": 2.49,
+      "mp4_enc_ms": 345,
+      "size_kb": 191,
+      "ok": true
+    },
+    {
+      "res": "1280x720",
+      "spp": 2,
+      "frames": 4,
+      "ms_per_frame": 938.5,
+      "fps": 1.07,
+      "mp4_enc_ms": 962,
+      "size_kb": 535,
+      "ok": true
+    },
+    {
+      "res": "1280x720",
+      "spp": 4,
+      "frames": 4,
+      "ms_per_frame": 1866.9,
+      "fps": 0.54,
+      "mp4_enc_ms": 695,
+      "size_kb": 346,
+      "ok": true
+    },
+    {
+      "res": "1920x1080",
+      "spp": 2,
+      "frames": 3,
+      "ms_per_frame": 2179.9,
+      "fps": 0.46,
+      "mp4_enc_ms": 907,
+      "size_kb": 878,
+      "ok": true
+    },
+    {
+      "res": "1920x1080",
+      "spp": 4,
+      "frames": 3,
+      "ms_per_frame": 4143.7,
+      "fps": 0.24,
+      "mp4_enc_ms": 619,
+      "size_kb": 576,
+      "ok": true
+    }
+  ],
+  "peak_rss_windows_eval_mb": {
+    "mug.pipe": 4.74,
+    "lamp.pipe": 4.68,
+    "csg_showcase.pipe": 4.78
+  },
+  "cold_start_ms_10run": {
+    "median": 14.4,
+    "min": 7.7,
+    "max": 25.05,
+    "runs": [
+      25.05,
+      14.29,
+      16.51,
+      16.66,
+      11.48,
+      9.16,
+      7.7,
+      12.23,
+      19.1,
+      14.52
+    ]
+  },
+  "kernel_bench_5run": {
+    "eval_ms": {
+      "median": 0.341,
+      "min": 0.285,
+      "max": 0.353,
+      "runs": [
+        0.353,
+        0.349,
+        0.294,
+        0.285,
+        0.341
+      ]
+    },
+    "csg_cut_ms": {
+      "median": 0.142,
+      "min": 0.13,
+      "max": 0.152,
+      "runs": [
+        0.142,
+        0.134,
+        0.152,
+        0.147,
+        0.13
+      ]
+    },
+    "bevel_box_ms": {
+      "median": 0.004,
+      "min": 0.004,
+      "max": 0.007,
+      "runs": [
+        0.007,
+        0.007,
+        0.004,
+        0.004,
+        0.004
+      ]
+    },
+    "simd_40k_aabb_ms": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "runs": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "glb_ms": {
+      "median": 3.53,
+      "min": 2.258,
+      "max": 8.59,
+      "runs": [
+        8.59,
+        4.326,
+        2.685,
+        2.258,
+        3.53
+      ]
+    },
+    "step_ms": {
+      "median": 43.017,
+      "min": 41.241,
+      "max": 47.791,
+      "runs": [
+        47.791,
+        41.241,
+        41.434,
+        43.017,
+        46.55
+      ]
+    },
+    "render_320x180_8spp_atrous_bloom_ms": {
+      "median": 123.23,
+      "min": 106.66,
+      "max": 140.48,
+      "runs": [
+        123.87,
+        106.66,
+        113.61,
+        123.23,
+        140.48
+      ]
+    }
+  },
+  "full_cli_eval_glb_5run": {
+    "mug.pipe": {
+      "median": 39.5,
+      "min": 17.88,
+      "max": 93.07,
+      "runs": [
+        93.07,
+        42.18,
+        39.5,
+        28.31,
+        17.88
+      ]
+    },
+    "lamp.pipe": {
+      "median": 25.8,
+      "min": 19.83,
+      "max": 30.07,
+      "runs": [
+        26.47,
+        19.83,
+        25.8,
+        30.07,
+        21.61
+      ]
+    },
+    "csg_showcase.pipe": {
+      "median": 36.55,
+      "min": 24.58,
+      "max": 42.57,
+      "runs": [
+        36.55,
+        27.4,
+        37.87,
+        42.57,
+        24.58
+      ]
+    }
+  },
+  "single_renders_5run": {
+    "mug_640x360_28spp": {
+      "scene": "examples/mug.pipe",
+      "width": 640,
+      "height": 360,
+      "samples": 28,
+      "png_bytes": 691678,
+      "peak_working_set_mb": 7.62,
+      "median": 2170.98,
+      "min": 1963.44,
+      "max": 2266.63,
+      "runs": [
+        1999.64,
+        2170.98,
+        1963.44,
+        2266.63,
+        2220.82
+      ]
+    },
+    "bounce_720p_4spp": {
+      "scene": "examples/bounce.pipe",
+      "width": 1280,
+      "height": 720,
+      "samples": 4,
+      "png_bytes": 2765798,
+      "peak_working_set_mb": 15.41,
+      "median": 588.62,
+      "min": 581.83,
+      "max": 649.84,
+      "runs": [
+        649.84,
+        585.94,
+        588.62,
+        581.83,
+        616.69
+      ]
+    },
+    "bounce_1080p_4spp": {
+      "scene": "examples/bounce.pipe",
+      "width": 1920,
+      "height": 1080,
+      "samples": 4,
+      "png_bytes": 6222418,
+      "peak_working_set_mb": 28.55,
+      "median": 1874.81,
+      "min": 1435.97,
+      "max": 3873.98,
+      "runs": [
+        1462.72,
+        1435.97,
+        1874.81,
+        3634.44,
+        3873.98
+      ]
+    }
+  },
+  "orbit_12f": {
+    "render_y4m_12f_ms": 3283.86,
+    "mp4_bytes": 36946
+  },
+  "video_bench_total_ms": 33012.7,
+  "video_bench_peak_working_set_mb": 29.77,
+  "video_bench_v041": [
+    {
+      "res": "320x180",
+      "spp": 4,
+      "frames": 12,
+      "ms_per_frame": 134.2,
+      "fps": 7.45,
+      "mp4_enc_ms": 302,
+      "size_kb": 82,
+      "ok": true
+    },
+    {
+      "res": "640x360",
+      "spp": 4,
+      "frames": 8,
+      "ms_per_frame": 406.7,
+      "fps": 2.46,
+      "mp4_enc_ms": 299,
+      "size_kb": 191,
+      "ok": true
+    },
+    {
+      "res": "1280x720",
+      "spp": 2,
+      "frames": 4,
+      "ms_per_frame": 828.5,
+      "fps": 1.21,
+      "mp4_enc_ms": 487,
+      "size_kb": 535,
+      "ok": true
+    },
+    {
+      "res": "1280x720",
+      "spp": 4,
+      "frames": 4,
+      "ms_per_frame": 1527.1,
+      "fps": 0.65,
+      "mp4_enc_ms": 390,
+      "size_kb": 346,
+      "ok": true
+    },
+    {
+      "res": "1920x1080",
+      "spp": 2,
+      "frames": 3,
+      "ms_per_frame": 1877.2,
+      "fps": 0.53,
+      "mp4_enc_ms": 694,
+      "size_kb": 878,
+      "ok": true
+    },
+    {
+      "res": "1920x1080",
+      "spp": 4,
+      "frames": 3,
+      "ms_per_frame": 3427.0,
+      "fps": 0.29,
+      "mp4_enc_ms": 575,
+      "size_kb": 576,
+      "ok": true
+    }
+  ],
+  "video_encode_benchmarks_5run": {
+    "640x360_24f": {
+      "render_y4m_ms": 9773.0,
+      "y4m_kb": 16200.2,
+      "encoders": {
+        "cpu_libx264": {
+          "ok": true,
+          "median_ms": 597.2,
+          "min_ms": 540.8,
+          "max_ms": 656.4,
+          "runs_ms": [
+            656.4,
+            540.8,
+            558.0,
+            597.2,
+            601.2
+          ],
+          "size_kb": 585.6,
+          "note": "verified"
+        },
+        "gpu_h264_nvenc": {
+          "ok": true,
+          "median_ms": 662.4,
+          "min_ms": 588.5,
+          "max_ms": 1905.9,
+          "runs_ms": [
+            1905.9,
+            662.4,
+            667.2,
+            588.5,
+            597.0
+          ],
+          "size_kb": 576.2,
+          "note": "verified"
+        },
+        "igpu_h264_qsv": {
+          "ok": true,
+          "median_ms": 1689.7,
+          "min_ms": 1437.1,
+          "max_ms": 2316.2,
+          "runs_ms": [
+            1689.7,
+            1437.1,
+            2004.9,
+            2316.2,
+            1619.9
+          ],
+          "size_kb": 487.7,
+          "note": "verified"
+        },
+        "vulkan_h264": {
+          "ok": false,
+          "median_ms": null,
+          "min_ms": null,
+          "max_ms": null,
+          "size_kb": null,
+          "note": "[out#0/mp4 @ 0000026617d70d40] Nothing was written into output file, because at least one of its streams received no packets. | frame=    0 fps=0.0 q=0.0 Lsize=       0KiB time=N/A bitrate=N/A speed=N/A elapsed=0:00:00.0"
+        }
+      }
+    },
+    "1280x720_24f": {
+      "render_y4m_ms": 20770.5,
+      "y4m_kb": 64800.2,
+      "encoders": {
+        "cpu_libx264": {
+          "ok": true,
+          "median_ms": 1994.6,
+          "min_ms": 1913.2,
+          "max_ms": 2337.0,
+          "runs_ms": [
+            2337.0,
+            1937.5,
+            1994.6,
+            2010.9,
+            1913.2
+          ],
+          "size_kb": 3220.9,
+          "note": "verified"
+        },
+        "gpu_h264_nvenc": {
+          "ok": true,
+          "median_ms": 1636.2,
+          "min_ms": 931.2,
+          "max_ms": 2355.6,
+          "runs_ms": [
+            2355.6,
+            1078.5,
+            1982.2,
+            1636.2,
+            931.2
+          ],
+          "size_kb": 660.0,
+          "note": "verified"
+        },
+        "igpu_h264_qsv": {
+          "ok": true,
+          "median_ms": 2369.1,
+          "min_ms": 2275.4,
+          "max_ms": 2765.1,
+          "runs_ms": [
+            2765.1,
+            2735.6,
+            2275.4,
+            2295.6,
+            2369.1
+          ],
+          "size_kb": 3036.8,
+          "note": "verified"
+        },
+        "vulkan_h264": {
+          "ok": false,
+          "median_ms": null,
+          "min_ms": null,
+          "max_ms": null,
+          "size_kb": null,
+          "note": "[out#0/mp4 @ 000001a97ee01280] Nothing was written into output file, because at least one of its streams received no packets. | frame=    0 fps=0.0 q=0.0 Lsize=       0KiB time=N/A bitrate=N/A speed=N/A elapsed=0:00:00.0"
+        }
+      }
+    }
+  }
+}

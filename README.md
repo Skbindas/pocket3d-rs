@@ -82,6 +82,52 @@ All `pocket3d-rs` measurements are **real multi-run medians** saved in [`docs/be
 
 > **Methodology & fairness note:** Upstream values for Bob, Sculta 0.4.8, and Blender 4.0.2 come from Bob's published benchmark table (`bench/results/BLENDER.md`, 4-core x86-64 Linux VM, 31-part geometric mean). `pocket3d-rs` values were measured on a stock Android ARM64 Cortex-A520 phone (5-part, 2,322-triangle scene with dynamic mobile CPU frequency scaling). Cross-device numbers indicate order-of-magnitude speed and footprint — not an identical same-machine harness run.
 
+### Windows Laptop Benchmark (x86_64 CPU + RTX 3050 Video Encode — v0.4.1)
+
+Measured on **MSI Thin GF63 12UC** (`Intel Core i5-12450H`, 8 cores / 12 logical CPUs, 15.71 GiB RAM, `NVIDIA GeForce RTX 3050 Laptop GPU 4 GB` + `Intel UHD Graphics`, Windows 11 64-bit, `rustc 1.96.0`, default release fat LTO stripped, **AC plugged in / Balanced plan**, commit `9a7aed5`). Full raw runs and metadata are saved in [`docs/windows_laptop_bench.json`](docs/windows_laptop_bench.json).
+
+> **Honest GPU status:** `pocket3d-rs` v0.4.1 path tracing runs **100% on multi-core CPU** (`std::thread::scope`, portable `x86_64 SSE2/scalar` fallback — no CUDA/Vulkan/WebGPU ray-tracing backend yet). The **RTX 3050 Laptop GPU** and **Intel UHD iGPU** are exercised here only for **FFmpeg 9.0.2 hardware video encoding** (`h264_nvenc` / `h264_qsv`).
+
+- **Binary size (`pocket3d.exe`):** **`562.0 KB`** (`575,488 bytes`, `0.549 MB`) — **8/8 tests passed, 0 warnings**
+- **Peak Working Set RAM (Windows `GetProcessMemoryInfo`):** **`4.68–4.78 MB`** (`eval` + GLB), **`7.62 MB`** (`mug.pipe` 640×360 @ 28 spp), **`15.41 MB`** (720p), **`28.55 MB`** (1080p), **`29.77 MB`** (full `video-bench`)
+
+| Metric (v0.4.1, default release) | Windows Laptop (`i5-12450H`, `x86_64 SSE2/scalar`) | Android ARM64 Reference | Notes |
+|---|---:|---:|---|
+| **Cold start (`--version`, 10 runs)** | **14.40 ms** *(best 7.70 ms)* | 17.3–18.4 ms | Windows process spawn |
+| **Scene eval kernel (5 parts, 2,322 tris)** | **0.341 ms** *(best 0.285 ms)* | 0.723 ms *(SM8650)* | **2.1× faster** |
+| **BSP CSG `cut` (welded)** | **0.142 ms** *(best 0.130 ms)* | 0.201 ms *(SM8650)* | **1.4× faster** |
+| **`bevel_box` chamfered solid** | **0.004 ms** | 0.005 ms *(SM8650)* | Watertight solid |
+| **Binary GLB 2.0 export** | **3.530 ms** *(best 2.258 ms)* | 1.459 ms *(SM8650)* | Windows temp-file I/O overhead |
+| **STEP AP214 CAD export** | **43.02 ms** *(best 41.24 ms)* | 39.06 ms *(SM8650)* | Single-threaded text I/O |
+| **Full CLI `eval` + GLB (`mug` / `lamp` / `csg`)** | **39.5 / 25.8 / 36.6 ms** | 11.8 / 11.3 / 36.6 ms | Windows defender/file-write variance |
+| **Path trace + A-Trous + bloom (`320×180`, 8 spp)** | **123.23 ms** *(best 106.66 ms)* | 204.65 ms *(SM8650)* | **1.66× faster** |
+| **Full `mug.pipe` (`640×360`, 28 spp)** | **2.17 s** *(best 1.96 s)* | 6.30 s *(A520)* | **2.9× faster** |
+| **`bounce.pipe` 720p (`1280×720`, 4 spp, 1f)** | **588.6 ms** *(best 581.8 ms)* | 769.4 ms *(SM8650)* | **1.31× faster** |
+| **`bounce.pipe` 1080p (`1920×1080`, 4 spp, 1f)** | **1874.8 ms** *(cool best **1436.0 ms**)* | 1772.9 ms *(SM8650)* | Runs 1–2 cool: 1463/1436 ms; runs 4–5 throttled to 3634–3874 ms |
+| **12-frame `orbit.pipe` Y4M → MP4** | **3.28 s** (`36.9 KB` MP4) | 1.88 s *(A520, v0.2)* | 12-thread per-frame spawn overhead on small frames |
+
+**`pocket3d video-bench` (Windows `i5-12450H`, CPU multi-core + `libx264`):**
+
+| Resolution & Samples | `ms/frame` | Effective FPS | MP4 Encode | Output Size | Status |
+|---|---:|---:|---:|---:|---|
+| `320×180 @ 4 spp` (12f) | **134.2 ms/f** | **7.45 FPS** | 302 ms | 82 KB | ok |
+| `640×360 @ 4 spp` (8f) | **406.7 ms/f** | **2.46 FPS** | 299 ms | 191 KB | ok |
+| `1280×720 @ 2 spp` (4f) | **828.5 ms/f** | **1.21 FPS** | 487 ms | 535 KB | ok |
+| `1280×720 @ 4 spp` (4f) | **1527.1 ms/f** | **0.65 FPS** | 390 ms | 346 KB | ok |
+| `1920×1080 @ 2 spp` (3f) | **1877.2 ms/f** | **0.53 FPS** | 694 ms | 878 KB | ok |
+| `1920×1080 @ 4 spp` (3f) | **3427.0 ms/f** | **0.29 FPS** | 575 ms | 576 KB | ok *(thermal tail)* |
+
+**Hardware Video Encoding — CPU vs RTX 3050 GPU vs Intel UHD iGPU (`bounce.pipe`, 24f Y4M, 5-run medians, FFmpeg 9.0.2):**
+
+| Encoder | `640×360` 24f Median | Size | `1280×720` 24f Median | Size | Status |
+|---|---:|---:|---:|---:|---|
+| **`libx264` (CPU)** | **597.2 ms** *(min 540.8)* | 585.6 KB | 1994.6 ms *(min 1913.2)* | 3220.9 KB | verified |
+| **`h264_nvenc` (RTX 3050 GPU)** | 662.4 ms *(min 588.5)* | 576.2 KB | **1636.2 ms** *(min **931.2**)* | 660.0 KB | verified *(default VBR bitrate)* |
+| **`h264_qsv` (Intel UHD iGPU)** | 1689.7 ms *(min 1437.1)* | 487.7 KB | 2369.1 ms *(min 2275.4)* | 3036.8 KB | verified |
+| **`h264_vulkan` (Vulkan)** | — | — | — | — | failed *(0 packets written on Windows driver)* |
+
+*(Note: `pocket3d bench` reports `0.000 ms` for the 40k ray-box scalar loop on `x86_64` because LLVM constant-folds compile-time-constant inputs in the portable scalar fallback; see `docs/windows_laptop_bench.json` for full details. A cool `video-bench` rerun is also recorded there.)*
+
 ---
 
 ## Capabilities & Technical Power (v0.2.0)
