@@ -1,4 +1,4 @@
-//! `pocket3d` CLI v0.4.1 — pure-Rust 3D modeling, CSG, path-tracing & MCP engine.
+//! `pocket3d` CLI v0.4.2 — pure-Rust 3D modeling, CSG, path-tracing & MCP engine.
 
 use std::env;
 use std::fs;
@@ -17,7 +17,7 @@ use pocket3d_render::{blend_frames, render_scene, write_mp4_ffmpeg_audio, write_
 fn print_help() {
     println!(
         "\
-pocket3d 0.4.1 — Pure-Rust 3D modeling, CSG, animation, path-tracing & MCP engine (MIT)
+pocket3d 0.4.2 — Pure-Rust 3D modeling, CSG, animation, path-tracing & MCP engine (MIT)
 SIMD backend: {}
 
 Usage:
@@ -48,7 +48,7 @@ fn main() {
     match cmd {
         "spec" => print!("{}", SPEC_TEXT),
         "--help" | "-h" | "help" => print_help(),
-        "--version" | "-V" => println!("pocket3d 0.4.1 ({})", simd_backend()),
+        "--version" | "-V" => println!("pocket3d 0.4.2 ({})", simd_backend()),
         "mcp" => {
             if let Err(e) = run_stdio_server() {
                 eprintln!("mcp error: {}", e);
@@ -286,7 +286,7 @@ render(width=320, height=180, samples=8, denoise=1, bloom=0.12)
 
             let tris: usize = scene.parts.iter().map(|p| p.mesh.faces.len()).sum();
             println!(
-                "pocket3d v0.4.1 bench [{}] ({} parts, {} tris):\n  eval:       {:.3} ms\n  csg_cut:    {:.3} ms ({} verts, {} tris welded)\n  bevel_box:  {:.3} ms\n  neon_40k:   {:.3} ms (hits={})\n  glb:        {:.3} ms ({} bytes)\n  step:       {:.3} ms ({} bytes)\n  render+at:  {:.2} ms (320x180, 8 spp, A-Trous + bloom)",
+                "pocket3d v0.4.2 bench [{}] ({} parts, {} tris):\n  eval:       {:.3} ms\n  csg_cut:    {:.3} ms ({} verts, {} tris welded)\n  bevel_box:  {:.3} ms\n  neon_40k:   {:.3} ms (hits={})\n  glb:        {:.3} ms ({} bytes)\n  step:       {:.3} ms ({} bytes)\n  render+at:  {:.2} ms (320x180, 8 spp, A-Trous + bloom)",
                 simd_backend(),
                 scene.parts.len(),
                 tris,
@@ -313,7 +313,7 @@ camera((3.2 * sin(angle), -3.2 * cos(angle), 1.65), (0, 0, 0.55), fov=42)
 light((3.0, -2.5, 4.5), color=(1.0, 0.95, 0.86), intensity=26, radius=0.6)
 render(denoise=1)
 "#;
-            println!("pocket3d v0.4.1 video-bench [{}] (orbit + bounce, multi-core A-Trous LUT):", simd_backend());
+            println!("pocket3d v0.4.2 video-bench [{}] (orbit + bounce, multi-core A-Trous LUT):", simd_backend());
             for &(w, h, spp, nframes) in &[
                 (320u32, 180u32, 4u32, 12u32),
                 (640, 360, 4, 8),

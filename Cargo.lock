@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "pocket3d-cli"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "pocket3d-core",
  "pocket3d-lang",
@@ -14,18 +14,18 @@ dependencies = [
 
 [[package]]
 name = "pocket3d-core"
-version = "0.4.1"
+version = "0.4.2"
 
 [[package]]
 name = "pocket3d-lang"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "pocket3d-core",
 ]
 
 [[package]]
 name = "pocket3d-mcp"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "pocket3d-core",
  "pocket3d-lang",
@@ -35,7 +35,7 @@ dependencies = [
 
 [[package]]
 name = "pocket3d-render"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "pocket3d-core",
  "pocket3d-lang",
@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "pocket3d-rig"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "pocket3d-core",
 ]

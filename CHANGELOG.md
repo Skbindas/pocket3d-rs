@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.2] - 2026-12-20
+
+Cross-platform x86_64 SIMD, bit-exact rendering optimization, BSP CSG speedup, and true same-machine 3-way benchmarks (`567.5 KB` Windows x86_64 binary, `9/9` tests passed, zero external dependencies):
+
+- **Real `x86_64` SSE2 SIMD (`aabb_hit4_simd`)**: Added pure-std SSE2 intrinsics (`_mm_movemask_ps`) plus a scalar-parity unit test (`aabb_hit4_matches_scalar_reference`), and fixed `pocket3d bench` constant-folding with `std::hint::black_box` (`0.056 ms` / 40k ray-box checks ≈ `714M` tests/sec).
+- **100% Bit-Exact Path-Tracing Speedup (won `15/15` interleaved 5-run A/B rounds vs `v0.4.1` on `i5-12450H`, `PSNR = ∞ dB`, `max_abs_diff = 0`)**:
+  - Front-to-back `Bvh::intersect` using `hit_aabb_dist` (`tmin` early culling).
+  - Dynamic work-stealing row queue (`Mutex<Vec<(usize, &mut [u8])>>`, 4-row chunks) eliminating Intel P/E-core and ARM big.LITTLE stragglers.
+  - Clamp-free interior row fast path in `atrous_denoise` + small-frame thread capping in `atrous_denoise` / `apply_bloom`.
+  - `mug.pipe` (`640×360`, 28 spp): `2222.2 ms` → **`1429.0 ms`** (**`1.55×`, `-35.7%`, `5/5`**)
+  - `bounce.pipe` 720p (`1280×720`, 4 spp): `577.8 ms` → **`416.7 ms`** (**`1.39×`, `-27.9%`, `5/5`**)
+  - `bounce.pipe` 1080p (`1920×1080`, 4 spp): `1317.7 ms` → **`946.7 ms`** (**`1.39×`, `-28.2%`, `5/5`**)
+  - `pocket3d video-bench`: **`26.23 FPS`** @ `320×180`, **`8.91 FPS`** @ `640×360`, **`2.34 FPS`** @ `720p 4 spp`, **`1.12 FPS`** @ `1080p 4 spp`.
+- **BSP CSG Boolean Optimization (`docs/csg_opt_ab_bench.json`, interleaved 7-run A/B)**:
+  - Removed redundant full BSP rebuild in `csg_subtract` / `csg_intersect` (replaced with `O(n)` `p.flip()`), moved polygon ownership instead of cloning, added 16-entry stack classification buffer, replaced SipHash with deterministic `FxHasher` in `weld_vertices`, and added AABB non-overlap early-out paths.
+  - `csg_block` (bevel box \ 32-seg cyl → GLB): `7.004 ms` → **`2.856 ms`** (best **`1.634 ms`**, **`2.45×`, `-59.2%`, `6/7`**, exact `V=34, F=64, vol=2.126528, WT=true`)
+  - `csg_showcase.pipe`: `2.990 ms` → **`2.142 ms`** (best **`1.339 ms`**, **`1.40×`, `-28.4%`, `7/7`**, exact `vol=1.633158`)
+  - `csg_cut` kernel: `0.152 ms` → **`0.083 ms`** (**`1.83×`, `-45.4%`, `7/7`**)
+- **Benchmarks, Media & Cleanup**: Added true same-machine 3-way benchmarks (`pocket3d` vs `Bob v0.1.10` vs `Sculta v0.4.7`) in PNG/SVG/GIF/MP4/JSON (`docs/three_way_*`), Windows laptop + RTX 3050 encode benchmarks (`docs/windows_laptop_bench.json`, `docs/mobile_vs_laptop.*`), and fixed clippy warnings (`is_multiple_of`, `div_ceil`, `io::Error::other`, `needless_range_loop`) and stale README labels.
+
 ## [0.4.1] - 2026-12-19
 
 720p & 1080p rendering optimization release — **won 10/10 interleaved 5-run A/B rounds vs v0.4.0** (`632 KB` binary, `8/8` tests, `0` warnings, **`43.50 dB` PSNR** parity):

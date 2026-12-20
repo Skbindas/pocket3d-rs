@@ -8,7 +8,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-1a7f37.svg)](LICENSE)
 [![Rust: std-only](https://img.shields.io/badge/rust-0%20dependencies-0969da.svg)](Cargo.toml)
-[![Binary: 632 KB](https://img.shields.io/badge/binary-632%20KB%20(aarch64)-1a7f37.svg)](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.4.1)
+[![Binary: 567.5 KB Win / 632 KB Android](https://img.shields.io/badge/binary-567.5%20KB%20(win)%20%7C%20632%20KB%20(android)-1a7f37.svg)](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.4.2)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS-1f2328.svg)](#platform-support-matrix)
 [![MCP Ready](https://img.shields.io/badge/MCP-5%20tools%20(Claude%2FCodex%2FGemini)-8250df.svg)](docs/MCP_SETUP.md)
 
@@ -119,7 +119,7 @@ Removed the redundant full BSP tree rebuild used only to flip polygons in `csg_s
 
 ---
 
-### Windows Laptop vs Android ARM64 & Bit-Exact Optimization A/B (`v0.4.1+`)
+### Windows Laptop vs Android ARM64 & Bit-Exact Optimization A/B (`v0.4.2`)
 
 ![pocket3d-rs Mobile vs Laptop & Bit-Exact Optimization A/B](docs/mobile_vs_laptop.png)
 
@@ -301,6 +301,12 @@ args = ["mcp"]
 ---
 
 ## Implemented in v0.3.0 & Next Roadmap
+
+### Completed in v0.4.2 (x86_64 SSE2, Bit-Exact Render Opt, 2.45× CSG Opt & 3-Way Benchmarks)
+- **Release tag:** `v0.4.2` — see [`CHANGELOG.md`](CHANGELOG.md) for full details (`9/9` unit tests, `0` new warnings, zero external deps).
+- **100% bit-exact path-tracing speedup** (`PSNR = ∞ dB`, `15/15` interleaved rounds won vs `v0.4.1`): `mug.pipe` **`1.55×`**, `720p` **`1.39×`**, `1080p` **`1.39×`**, `video-bench` **`26.23 FPS`** @ 180p / **`1.12 FPS`** @ 1080p 4 spp.
+- **BSP CSG optimization** (`docs/csg_opt_ab_bench.json`): `csg_block` **`2.45×`**, `csg_showcase` **`1.40×`**, `csg_cut` kernel **`0.083 ms`** (`1.83×`).
+- **True same-machine 3-way benchmarks** vs `Bob v0.1.10` & `Sculta v0.4.7` (`docs/three_way_same_machine_bench.json`, PNG/SVG/GIF/MP4).
 
 ### Completed in v0.4.1 (720p & 1080p Optimization — Verified Interleaved 5-Run A/B vs v0.4.0)
 - **Interleaved 5-Run A/B (`docs/v041_720p_1080p_bench.json`, `bounce.pipe`, 4 spp, SM8650):**
