@@ -280,12 +280,53 @@ fn polygons_to_mesh(polys: Vec<Polygon>) -> Mesh {
     weld_vertices(&m, 1e-4)
 }
 
+/// Fast deterministic non-cryptographic hasher for integer vertex welding keys.
+struct FxHasher(u64);
+
+impl std::hash::Hasher for FxHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ b as u64).wrapping_mul(0x517cc1b727220a95);
+        }
+    }
+    #[inline]
+    fn write_i64(&mut self, i: i64) {
+        self.0 = (self.0.rotate_left(5) ^ i as u64).wrapping_mul(0x517cc1b727220a95);
+    }
+}
+
+type FxBuildHasher = std::hash::BuildHasherDefault<FxHasher>;
+
+impl Default for FxHasher {
+    #[inline]
+    fn default() -> Self {
+        Self(0)
+    }
+}
+
+fn meshes_overlap(a: &Mesh, b: &Mesh) -> bool {
+    let ba = a.bbox();
+    let bb = b.bbox();
+    ba.min.x <= bb.max.x + EPS
+        && ba.max.x >= bb.min.x - EPS
+        && ba.min.y <= bb.max.y + EPS
+        && ba.max.y >= bb.min.y - EPS
+        && ba.min.z <= bb.max.z + EPS
+        && ba.max.z >= bb.min.z - EPS
+}
+
 /// Weld near-identical vertex positions within `eps` and drop degenerate triangles.
 /// Reduces memory footprint and cleans topology counts after BSP CSG splitting.
 pub fn weld_vertices(mesh: &Mesh, eps: f64) -> Mesh {
     use std::collections::HashMap;
     let inv = 1.0 / eps.max(1e-9);
-    let mut map: HashMap<(i64, i64, i64), usize> = HashMap::with_capacity(mesh.vertices.len());
+    let mut map: HashMap<(i64, i64, i64), usize, FxBuildHasher> =
+        HashMap::with_capacity_and_hasher(mesh.vertices.len(), FxBuildHasher::default());
     let mut remap: Vec<usize> = Vec::with_capacity(mesh.vertices.len());
     let mut vertices: Vec<Vec3> = Vec::with_capacity(mesh.vertices.len());
 
@@ -338,6 +379,9 @@ pub fn csg_union(a: &Mesh, b: &Mesh) -> Mesh {
 
 /// Exact CSG difference (`A \ B`).
 pub fn csg_subtract(a: &Mesh, b: &Mesh) -> Mesh {
+    if !meshes_overlap(a, b) {
+        return weld_vertices(a, 1e-4);
+    }
     let mut node_a = BspNode::from_polygons(mesh_to_polygons(a));
     let mut node_b = BspNode::from_polygons(mesh_to_polygons(b));
     node_a.invert();
@@ -358,6 +402,9 @@ pub fn csg_subtract(a: &Mesh, b: &Mesh) -> Mesh {
 
 /// Exact CSG intersection (`A ∩ B`).
 pub fn csg_intersect(a: &Mesh, b: &Mesh) -> Mesh {
+    if !meshes_overlap(a, b) {
+        return Mesh::new();
+    }
     let mut node_a = BspNode::from_polygons(mesh_to_polygons(a));
     let mut node_b = BspNode::from_polygons(mesh_to_polygons(b));
     node_a.invert();

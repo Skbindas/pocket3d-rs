@@ -111,10 +111,11 @@ Ran all three **official SHA256-verified binaries** on the **exact same laptop**
 - `csg_block` → GLB: `42.83 ms` (`5.31 MB` WS) vs **`33.96 ms`** (`5.62 MB` WS) — `Sculta` faster on single CSG cut
 
 **BSP CSG Boolean Optimization (`docs/csg_opt_ab_bench.json`, interleaved 7-run A/B on Windows `i5-12450H`):**
-Removed the redundant full BSP tree rebuild used only to flip polygons in `csg_subtract` / `csg_intersect` (replaced with an `O(n)` `p.flip()` loop), switched `BspNode::build` / `clip_polygons` to move ownership instead of cloning polygons, and added a 16-entry stack buffer for vertex classification in `split_polygon_owned`:
-- **`csg_block` (bevel box \ 32-seg cyl → GLB):** `5.433 ms` → **`2.042 ms`** (**`2.66×` faster, `-62.4%`, won `7/7`**, exact `V=34, F=64, vol=2.126528, WT=true`)
-- **`csg_showcase.pipe` (eval + GLB):** `2.615 ms` → **`2.258 ms`** (**`1.16×` faster, `-13.7%`, won `5/7`**, exact `vol=1.633158`)
-- **`csg_cut` kernel (`pocket3d bench`):** `0.160 ms` → **`0.091 ms`** (**`1.76×` faster, `-43.1%`, won `7/7`**)
+Removed the redundant full BSP tree rebuild used only to flip polygons in `csg_subtract` / `csg_intersect` (replaced with an `O(n)` `p.flip()` loop), switched `BspNode::build` / `clip_polygons` to move ownership instead of cloning polygons, added a 16-entry stack buffer for vertex classification in `split_polygon_owned`, replaced SipHash with a deterministic `FxHasher` in `weld_vertices`, and added AABB non-overlap early-out paths in `csg_subtract` / `csg_intersect`:
+- **`csg_block` (bevel box \ 32-seg cyl → GLB):** `7.004 ms` → **`2.856 ms`** *(best **`1.634 ms`**, **`2.45×` faster, `-59.2%`, won `6/7`**, exact `V=34, F=64, vol=2.126528, WT=true`)*
+- **`csg_showcase.pipe` (eval + GLB):** `2.990 ms` → **`2.142 ms`** *(best **`1.339 ms`**, **`1.40×` faster, `-28.4%`, won `7/7`**, exact `vol=1.633158`)*
+- **`csg_cut` kernel (`pocket3d bench`):** `0.152 ms` → **`0.083 ms`** *(best **`0.081 ms`**, **`1.83×` faster, `-45.4%`, won `7/7`**)*
+*(Earlier `b6c6147` without `FxHasher` measured `5.433 → 2.042 ms` / `2.66×` on `csg_block` and `0.160 → 0.091 ms` / `1.76×` on `csg_cut`.)*
 
 ---
 
