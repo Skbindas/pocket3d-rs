@@ -245,7 +245,7 @@ pub fn dot4_simd(a: [f32; 4], b: [f32; 4]) -> f32 {
 }
 
 /// 4-wide ray-AABB slab intersection packet test using ARM NEON on `aarch64`
-/// (returns bitmask of lanes 0..3 that hit within `[0.0005, t_max[i]]`).
+/// or SSE2 on `x86_64` (returns bitmask of lanes 0..3 that hit within `[0.0005, t_max[i]]`).
 #[inline]
 pub fn aabb_hit4_simd(
     orig: [f32; 3],
@@ -258,9 +258,9 @@ pub fn aabb_hit4_simd(
     max_z: [f32; 4],
     t_max: [f32; 4],
 ) -> u8 {
-    let mut mask = 0u8;
     #[cfg(target_arch = "aarch64")]
     unsafe {
+        let mut mask = 0u8;
         use std::arch::aarch64::{
             vdupq_n_f32, vld1q_f32, vmaxq_f32, vminq_f32, vmulq_f32, vst1q_f32, vsubq_f32,
         };
@@ -297,8 +297,39 @@ pub fn aabb_hit4_simd(
         }
         mask
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(target_arch = "x86_64")]
+    unsafe {
+        use std::arch::x86_64::{
+            _mm_cmpge_ps, _mm_loadu_ps, _mm_max_ps, _mm_min_ps, _mm_movemask_ps, _mm_mul_ps,
+            _mm_set1_ps, _mm_sub_ps,
+        };
+        let ox = _mm_set1_ps(orig[0]);
+        let oy = _mm_set1_ps(orig[1]);
+        let oz = _mm_set1_ps(orig[2]);
+        let ix = _mm_set1_ps(inv_dir[0]);
+        let iy = _mm_set1_ps(inv_dir[1]);
+        let iz = _mm_set1_ps(inv_dir[2]);
+
+        let tx0 = _mm_mul_ps(_mm_sub_ps(_mm_loadu_ps(min_x.as_ptr()), ox), ix);
+        let tx1 = _mm_mul_ps(_mm_sub_ps(_mm_loadu_ps(max_x.as_ptr()), ox), ix);
+        let ty0 = _mm_mul_ps(_mm_sub_ps(_mm_loadu_ps(min_y.as_ptr()), oy), iy);
+        let ty1 = _mm_mul_ps(_mm_sub_ps(_mm_loadu_ps(max_y.as_ptr()), oy), iy);
+        let tz0 = _mm_mul_ps(_mm_sub_ps(_mm_loadu_ps(min_z.as_ptr()), oz), iz);
+        let tz1 = _mm_mul_ps(_mm_sub_ps(_mm_loadu_ps(max_z.as_ptr()), oz), iz);
+
+        let tmin = _mm_max_ps(
+            _mm_max_ps(_mm_min_ps(tx0, tx1), _mm_min_ps(ty0, ty1)),
+            _mm_max_ps(_mm_min_ps(tz0, tz1), _mm_set1_ps(0.0005)),
+        );
+        let tmax = _mm_min_ps(
+            _mm_min_ps(_mm_max_ps(tx0, tx1), _mm_max_ps(ty0, ty1)),
+            _mm_min_ps(_mm_max_ps(tz0, tz1), _mm_loadu_ps(t_max.as_ptr())),
+        );
+        _mm_movemask_ps(_mm_cmpge_ps(tmax, tmin)) as u8
+    }
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     {
+        let mut mask = 0u8;
         for i in 0..4 {
             let (tx0, tx1) = ((min_x[i] - orig[0]) * inv_dir[0], (max_x[i] - orig[0]) * inv_dir[0]);
             let (ty0, ty1) = ((min_y[i] - orig[1]) * inv_dir[1], (max_y[i] - orig[1]) * inv_dir[1]);
@@ -318,9 +349,40 @@ pub const fn simd_backend() -> &'static str {
     #[cfg(target_arch = "aarch64")]
     { "ARM NEON (aarch64)" }
     #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-    { "x86_64 AVX2" }
+    { "x86_64 AVX2+SSE2" }
     #[cfg(all(target_arch = "x86_64", not(target_feature = "avx2")))]
-    { "x86_64 SSE2/scalar" }
+    { "x86_64 SSE2" }
     #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     { "portable scalar" }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aabb_hit4_matches_scalar_reference() {
+        let orig = [0.0f32, -3.0, 0.5];
+        let inv_dir = [1000.0f32, 1.0, 1000.0];
+        let min_x = [-1.0, 2.0, -0.5, 5.0];
+        let min_y = [-1.0, -1.0, -1.0, -1.0];
+        let min_z = [0.0, 0.0, 0.0, 0.0];
+        let max_x = [1.0, 4.0, 0.5, 6.0];
+        let max_y = [1.0, 1.0, 1.0, 1.0];
+        let max_z = [2.0, 2.0, 2.0, 2.0];
+        let t_max = [10.0, 10.0, 10.0, 10.0];
+        let got = aabb_hit4_simd(orig, inv_dir, min_x, min_y, min_z, max_x, max_y, max_z, t_max);
+        let mut expected = 0u8;
+        for i in 0..4 {
+            let (tx0, tx1) = ((min_x[i] - orig[0]) * inv_dir[0], (max_x[i] - orig[0]) * inv_dir[0]);
+            let (ty0, ty1) = ((min_y[i] - orig[1]) * inv_dir[1], (max_y[i] - orig[1]) * inv_dir[1]);
+            let (tz0, tz1) = ((min_z[i] - orig[2]) * inv_dir[2], (max_z[i] - orig[2]) * inv_dir[2]);
+            let tmin = tx0.min(tx1).max(ty0.min(ty1)).max(tz0.min(tz1)).max(0.0005);
+            let tmax = tx0.max(tx1).min(ty0.max(ty1)).min(tz0.max(tz1)).min(t_max[i]);
+            if tmax >= tmin {
+                expected |= 1 << i;
+            }
+        }
+        assert_eq!(got, expected);
+    }
 }

@@ -516,7 +516,7 @@ impl<'a> Parser<'a> {
             }
             "key" => {
                 // key(t0, v0, t1, v1, ...) — smoothstep keyframe curve evaluated at current `t`
-                if args.len() < 4 || args.len() % 2 != 0 {
+                if args.len() < 4 || !args.len().is_multiple_of(2) {
                     return Err(format!("line {}: key(t0, v0, t1, v1, ...) needs even count >= 4", l));
                 }
                 let cur_t = match self.vars.get("t") {

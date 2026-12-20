@@ -92,7 +92,7 @@ pub fn export_glb(parts: &[Part], path: &Path) -> io::Result<()> {
             }
         }
         let pos_len = bin.len() - pos_offset;
-        while bin.len() % 4 != 0 {
+        while !bin.len().is_multiple_of(4) {
             bin.push(0);
         }
 
@@ -103,7 +103,7 @@ pub fn export_glb(parts: &[Part], path: &Path) -> io::Result<()> {
             push_f32(&mut bin, n[2]);
         }
         let norm_len = bin.len() - norm_offset;
-        while bin.len() % 4 != 0 {
+        while !bin.len().is_multiple_of(4) {
             bin.push(0);
         }
 
@@ -112,7 +112,7 @@ pub fn export_glb(parts: &[Part], path: &Path) -> io::Result<()> {
             push_u32(&mut bin, i as u32);
         }
         let idx_len = bin.len() - idx_offset;
-        while bin.len() % 4 != 0 {
+        while !bin.len().is_multiple_of(4) {
             bin.push(0);
         }
 
@@ -450,7 +450,7 @@ pub fn export_animated_glb(
             }
         }
         let pos_len = bin.len() - pos_offset;
-        while bin.len() % 4 != 0 { bin.push(0); }
+        while !bin.len().is_multiple_of(4) { bin.push(0); }
 
         let norm_offset = bin.len();
         for n in &norms {
@@ -459,12 +459,12 @@ pub fn export_animated_glb(
             push_f32(&mut bin, n[2]);
         }
         let norm_len = bin.len() - norm_offset;
-        while bin.len() % 4 != 0 { bin.push(0); }
+        while !bin.len().is_multiple_of(4) { bin.push(0); }
 
         let idx_offset = bin.len();
         for i in 0..vert_count { push_u32(&mut bin, i as u32); }
         let idx_len = bin.len() - idx_offset;
-        while bin.len() % 4 != 0 { bin.push(0); }
+        while !bin.len().is_multiple_of(4) { bin.push(0); }
 
         let bv_p = buffer_views.len();
         buffer_views.push(format!("{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{},\"target\":34962}}", pos_offset, pos_len));
@@ -503,7 +503,7 @@ pub fn export_animated_glb(
     let t_offset = bin.len();
     for &t in times { push_f32(&mut bin, t); }
     let t_len = bin.len() - t_offset;
-    while bin.len() % 4 != 0 { bin.push(0); }
+    while !bin.len().is_multiple_of(4) { bin.push(0); }
     let bv_t = buffer_views.len();
     buffer_views.push(format!("{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{}}}", t_offset, t_len));
     let acc_t = accessors.len();
@@ -529,7 +529,7 @@ pub fn export_animated_glb(
             push_f32(&mut bin, p[2]);
         }
         let v_len = bin.len() - v_off;
-        while bin.len() % 4 != 0 { bin.push(0); }
+        while !bin.len().is_multiple_of(4) { bin.push(0); }
         let bv_v = buffer_views.len();
         buffer_views.push(format!("{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{}}}", v_off, v_len));
         let acc_v = accessors.len();

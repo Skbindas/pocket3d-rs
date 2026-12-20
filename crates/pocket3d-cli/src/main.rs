@@ -1,4 +1,4 @@
-//! `pocket3d` CLI v0.3.0 — pure-Rust 3D modeling, CSG, path-tracing & MCP engine.
+//! `pocket3d` CLI v0.4.1 — pure-Rust 3D modeling, CSG, path-tracing & MCP engine.
 
 use std::env;
 use std::fs;
@@ -249,9 +249,10 @@ render(width=320, height=180, samples=8, denoise=1, bloom=0.12)
             // Measure 10,000 4-wide AABB packet intersection tests (40,000 ray-box checks)
             let ts = Instant::now();
             let mut hits = 0u32;
-            for _ in 0..10_000 {
+            for i in 0..10_000u32 {
+                let ox = std::hint::black_box((i & 7) as f32 * 0.001);
                 let m = aabb_hit4_simd(
-                    [0.0, -3.0, 0.5],
+                    [ox, -3.0, 0.5],
                     [1000.0, 1.0, 1000.0],
                     [-1.0, 2.0, -0.5, 5.0],
                     [-1.0, -1.0, -1.0, -1.0],

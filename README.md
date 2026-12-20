@@ -82,40 +82,50 @@ All `pocket3d-rs` measurements are **real multi-run medians** saved in [`docs/be
 
 > **Methodology & fairness note:** Upstream values for Bob, Sculta 0.4.8, and Blender 4.0.2 come from Bob's published benchmark table (`bench/results/BLENDER.md`, 4-core x86-64 Linux VM, 31-part geometric mean). `pocket3d-rs` values were measured on a stock Android ARM64 Cortex-A520 phone (5-part, 2,322-triangle scene with dynamic mobile CPU frequency scaling). Cross-device numbers indicate order-of-magnitude speed and footprint — not an identical same-machine harness run.
 
-### Windows Laptop Benchmark (x86_64 CPU + RTX 3050 Video Encode — v0.4.1)
+### Windows Laptop vs Android ARM64 & Bit-Exact Optimization A/B (`v0.4.1+`)
 
-Measured on **MSI Thin GF63 12UC** (`Intel Core i5-12450H`, 8 cores / 12 logical CPUs, 15.71 GiB RAM, `NVIDIA GeForce RTX 3050 Laptop GPU 4 GB` + `Intel UHD Graphics`, Windows 11 64-bit, `rustc 1.96.0`, default release fat LTO stripped, **AC plugged in / Balanced plan**, commit `9a7aed5`). Full raw runs and metadata are saved in [`docs/windows_laptop_bench.json`](docs/windows_laptop_bench.json).
+![pocket3d-rs Mobile vs Laptop & Bit-Exact Optimization A/B](docs/mobile_vs_laptop.png)
 
-> **Honest GPU status:** `pocket3d-rs` v0.4.1 path tracing runs **100% on multi-core CPU** (`std::thread::scope`, portable `x86_64 SSE2/scalar` fallback — no CUDA/Vulkan/WebGPU ray-tracing backend yet). The **RTX 3050 Laptop GPU** and **Intel UHD iGPU** are exercised here only for **FFmpeg 9.0.2 hardware video encoding** (`h264_nvenc` / `h264_qsv`).
+*(Vector SVG also included at [`docs/mobile_vs_laptop.svg`](docs/mobile_vs_laptop.svg). Raw verified JSONs: [`docs/windows_laptop_bench.json`](docs/windows_laptop_bench.json) baseline, [`docs/windows_ab_opt_bench.json`](docs/windows_ab_opt_bench.json) interleaved A/B + optimized runs, [`docs/v041_720p_1080p_bench.json`](docs/v041_720p_1080p_bench.json) SM8650 reference.)*
 
-- **Binary size (`pocket3d.exe`):** **`562.0 KB`** (`575,488 bytes`, `0.549 MB`) — **8/8 tests passed, 0 warnings**
-- **Peak Working Set RAM (Windows `GetProcessMemoryInfo`):** **`4.68–4.78 MB`** (`eval` + GLB), **`7.62 MB`** (`mug.pipe` 640×360 @ 28 spp), **`15.41 MB`** (720p), **`28.55 MB`** (1080p), **`29.77 MB`** (full `video-bench`)
+Measured on **MSI Thin GF63 12UC** (`Intel Core i5-12450H`, 8 cores / 12 logical CPUs, 15.71 GiB RAM, `NVIDIA GeForce RTX 3050 Laptop GPU 4 GB` + `Intel UHD Graphics`, Windows 11 Home 64-bit, `rustc 1.96.0`, fat LTO stripped, **AC plugged in / Balanced plan**).
 
-| Metric (v0.4.1, default release) | Windows Laptop (`i5-12450H`, `x86_64 SSE2/scalar`) | Android ARM64 Reference | Notes |
-|---|---:|---:|---|
-| **Cold start (`--version`, 10 runs)** | **14.40 ms** *(best 7.70 ms)* | 17.3–18.4 ms | Windows process spawn |
-| **Scene eval kernel (5 parts, 2,322 tris)** | **0.341 ms** *(best 0.285 ms)* | 0.723 ms *(SM8650)* | **2.1× faster** |
-| **BSP CSG `cut` (welded)** | **0.142 ms** *(best 0.130 ms)* | 0.201 ms *(SM8650)* | **1.4× faster** |
-| **`bevel_box` chamfered solid** | **0.004 ms** | 0.005 ms *(SM8650)* | Watertight solid |
-| **Binary GLB 2.0 export** | **3.530 ms** *(best 2.258 ms)* | 1.459 ms *(SM8650)* | Windows temp-file I/O overhead |
-| **STEP AP214 CAD export** | **43.02 ms** *(best 41.24 ms)* | 39.06 ms *(SM8650)* | Single-threaded text I/O |
-| **Full CLI `eval` + GLB (`mug` / `lamp` / `csg`)** | **39.5 / 25.8 / 36.6 ms** | 11.8 / 11.3 / 36.6 ms | Windows defender/file-write variance |
-| **Path trace + A-Trous + bloom (`320×180`, 8 spp)** | **123.23 ms** *(best 106.66 ms)* | 204.65 ms *(SM8650)* | **1.66× faster** |
-| **Full `mug.pipe` (`640×360`, 28 spp)** | **2.17 s** *(best 1.96 s)* | 6.30 s *(A520)* | **2.9× faster** |
-| **`bounce.pipe` 720p (`1280×720`, 4 spp, 1f)** | **588.6 ms** *(best 581.8 ms)* | 769.4 ms *(SM8650)* | **1.31× faster** |
-| **`bounce.pipe` 1080p (`1920×1080`, 4 spp, 1f)** | **1874.8 ms** *(cool best **1436.0 ms**)* | 1772.9 ms *(SM8650)* | Runs 1–2 cool: 1463/1436 ms; runs 4–5 throttled to 3634–3874 ms |
-| **12-frame `orbit.pipe` Y4M → MP4** | **3.28 s** (`36.9 KB` MP4) | 1.88 s *(A520, v0.2)* | 12-thread per-frame spawn overhead on small frames |
+> **Honest GPU status:** `pocket3d-rs` path tracing runs **100% on multi-core CPU** (`std::thread::scope`, ARM NEON on `aarch64`, **SSE2** on `x86_64` — no CUDA/Vulkan/WebGPU ray-tracing backend yet). The **RTX 3050 Laptop GPU** and **Intel UHD iGPU** are exercised only for **FFmpeg 9.0.2 hardware H.264 video encoding** (`h264_nvenc` / `h264_qsv`).
 
-**`pocket3d video-bench` (Windows `i5-12450H`, CPU multi-core + `libx264`):**
+- **Optimized release binary (`pocket3d.exe`):** **`567.5 KB`** (`581,120 bytes`, `0.554 MB`) — **9/9 unit tests passed** (incl. SSE2 `aabb_hit4_simd` parity test)
+- **Peak Working Set RAM (`GetProcessMemoryInfo`):** **`4.68–4.78 MB`** (`eval` + GLB), **`7.60 MB`** (`mug.pipe` 640×360 @ 28 spp), **`15.40 MB`** (720p), **`28.57 MB`** (1080p), **`29.80 MB`** (`video-bench`)
+- **What we optimized (0 external deps, 100.000% bit-exact `PSNR = ∞ dB`):**
+  1. Pure-std **`x86_64` SSE2** `aabb_hit4_simd` (`0.056 ms` / 40k ray-box tests ≈ **714M tests/sec**, with `black_box` benchmark fix so LLVM cannot constant-fold it to `0.0 ms`).
+  2. **Front-to-back `Bvh::intersect`** using `hit_aabb_dist` (`tmin` early culling before child pop).
+  3. **Dynamic work-stealing row queue** (`Mutex<Vec<(usize, &mut [u8])>>`, 4-row chunks) eliminating P/E-core and big.LITTLE stragglers.
+  4. **Clamp-free interior row fast path** in `atrous_denoise` + smart small-frame thread capping in `atrous_denoise` / `apply_bloom`.
 
-| Resolution & Samples | `ms/frame` | Effective FPS | MP4 Encode | Output Size | Status |
-|---|---:|---:|---:|---:|---|
-| `320×180 @ 4 spp` (12f) | **134.2 ms/f** | **7.45 FPS** | 302 ms | 82 KB | ok |
-| `640×360 @ 4 spp` (8f) | **406.7 ms/f** | **2.46 FPS** | 299 ms | 191 KB | ok |
-| `1280×720 @ 2 spp` (4f) | **828.5 ms/f** | **1.21 FPS** | 487 ms | 535 KB | ok |
-| `1280×720 @ 4 spp` (4f) | **1527.1 ms/f** | **0.65 FPS** | 390 ms | 346 KB | ok |
-| `1920×1080 @ 2 spp` (3f) | **1877.2 ms/f** | **0.53 FPS** | 694 ms | 878 KB | ok |
-| `1920×1080 @ 4 spp` (3f) | **3427.0 ms/f** | **0.29 FPS** | 575 ms | 576 KB | ok *(thermal tail)* |
+**Interleaved 5-Run A/B on Laptop (`v0.4.1` Base vs Optimized — `15/15` rounds won, `100.000%` bit-exact):**
+
+| Workload | `v0.4.1` Base (Median) | **Optimized (Median)** | Best Run | Speedup (Rounds Won) | Pixel Parity |
+|---|---:|---:|---:|---:|---:|
+| **`mug.pipe` (`640×360`, 28 spp)** | 2222.2 ms | **1429.0 ms** | **1338.7 ms** | **1.55× (`-35.7%`, 5/5)** | `100.000%` (`∞ dB`) |
+| **`bounce.pipe` 720p (`1280×720`, 4 spp)** | 577.8 ms | **416.7 ms** | **411.1 ms** | **1.39× (`-27.9%`, 5/5)** | `100.000%` (`∞ dB`) |
+| **`bounce.pipe` 1080p (`1920×1080`, 4 spp)** | 1317.7 ms | **946.7 ms** | **911.0 ms** | **1.39× (`-28.2%`, 5/5)** | `100.000%` (`∞ dB`) |
+| **`aabb_hit4_simd` (40k ray-box checks)** | *(folded `0.0`)* | **0.056 ms** | **0.053 ms** | ~714M tests/sec (real SSE2) | unit-tested exact |
+
+**`pocket3d video-bench` — Laptop Optimized vs Laptop Base vs Android SM8650:**
+
+| Resolution & Samples | **Laptop Opt (`x86_64 SSE2`)** | Laptop Base (`v0.4.1`) | Android SM8650 (`v0.4.1 NEON`) | Opt vs SM8650 |
+|---|---:|---:|---:|---:|
+| `320×180 @ 4 spp` (12f) | **38.1 ms/f (26.23 FPS)** | 134.2 ms/f (7.45 FPS) | 66.0 ms/f (15.16 FPS) | **1.73× faster** |
+| `640×360 @ 4 spp` (8f) | **112.3 ms/f (8.91 FPS)** | 406.7 ms/f (2.46 FPS) | 218.8 ms/f (4.57 FPS) | **1.95× faster** |
+| `1280×720 @ 2 spp` (4f) | **244.9 ms/f (4.08 FPS)** | 828.5 ms/f (1.21 FPS) | 446.2 ms/f (2.24 FPS) | **1.82× faster** |
+| `1280×720 @ 4 spp` (4f) | **427.1 ms/f (2.34 FPS)** | 1527.1 ms/f (0.65 FPS) | 782.1 ms/f (1.28 FPS) | **1.83× faster** |
+| `1920×1080 @ 2 spp` (3f) | **535.0 ms/f (1.87 FPS)** | 1877.2 ms/f (0.53 FPS) | 1669.8 ms/f (0.60 FPS)* | **3.12× faster** |
+| `1920×1080 @ 4 spp` (3f) | **893.1 ms/f (1.12 FPS)** | 3427.0 ms/f (0.29 FPS)* | 1772.9 ms/f (0.56 FPS)† | **1.99× faster** |
+
+*(`*` thermal-throttled tail of continuous run; `†` SM8650 cool 5-run A/B median.)*
+
+**Baseline Laptop Core Metrics (`v0.4.1`, [`docs/windows_laptop_bench.json`](docs/windows_laptop_bench.json)):**
+- Cold start (`--version`, 10 runs): **14.40 ms** *(best 7.70 ms)* vs Android `17.3–18.4 ms`
+- Kernel `eval` / `csg_cut` / `bevel_box`: **0.341 ms** / **0.142 ms** / **0.004 ms** (SM8650: `0.723` / `0.201` / `0.005 ms`)
+- GLB export: **3.530 ms** *(best 2.258 ms)* | STEP AP214: **43.02 ms** | Full CLI `eval`+GLB (`mug`/`lamp`/`csg`): **39.5 / 25.8 / 36.6 ms**
 
 **Hardware Video Encoding — CPU vs RTX 3050 GPU vs Intel UHD iGPU (`bounce.pipe`, 24f Y4M, 5-run medians, FFmpeg 9.0.2):**
 
@@ -126,7 +136,12 @@ Measured on **MSI Thin GF63 12UC** (`Intel Core i5-12450H`, 8 cores / 12 logical
 | **`h264_qsv` (Intel UHD iGPU)** | 1689.7 ms *(min 1437.1)* | 487.7 KB | 2369.1 ms *(min 2275.4)* | 3036.8 KB | verified |
 | **`h264_vulkan` (Vulkan)** | — | — | — | — | failed *(0 packets written on Windows driver)* |
 
-*(Note: `pocket3d bench` reports `0.000 ms` for the 40k ray-box scalar loop on `x86_64` because LLVM constant-folds compile-time-constant inputs in the portable scalar fallback; see `docs/windows_laptop_bench.json` for full details. A cool `video-bench` rerun is also recorded there.)*
+**Latest Published Online Upstream Reference (not installed locally — cross-machine reference only):**
+- **Source:** [`Bndrwe/bob` `bench/results/BLENDER.md`](https://github.com/Bndrwe/bob/blob/main/bench/results/BLENDER.md) (checked `2026-12-19`, 4-core Xeon @ 2.10 GHz Linux VM, 32 tasks):
+  - **Bob `0.1.7`:** `1.08 MB` binary, `0.95 ms` cold start, `183.5×` faster wall / `22.8×` faster modeling vs Blender `4.0.2` (`112.4×` lower peak RSS)
+  - **Sculta `0.4.8-dev`:** `4.06 MB` binary (+ `3.50 MB` shared libs), `1.67 ms` cold start
+  - **Blender `4.0.2`:** `79.15 MB` exe + `69.90 MB` data + `466.48 MB` linked libs (`~616 MB` total), `413.2 ms` cold start, `196.1 MB` cold-start peak RSS
+- **Blender OpenData Cycles reference (separate Cycles benchmark, not comparable to `pocket3d` ms/f):** `Intel Core i5-12450H` CPU ≈ **200–350** samples/min vs `RTX 3050 Laptop` OptiX ≈ **1,150–1,350** samples/min — showing why adding an optional Vulkan/CUDA GPU backend is the biggest future speedup opportunity for `pocket3d-rs`.
 
 ---
 
@@ -139,7 +154,7 @@ Measured on **MSI Thin GF63 12UC** (`Intel Core i5-12450H`, 8 cores / 12 logical
 | **Modeling & Transform Ops** | `move`, `rot` (Euler deg w/ pivot `origin`), `scale`, `mirror`, `array`, `radial`, `on(part_or_z)`, `join`, `shell`, `smooth` |
 | **PBR Materials & Shaders** | `color`, `metallic`, `roughness`, `emission`, `transmission`, `ior` + 3D procedural shaders (`wood`, `marble`, `checker`, `brushed`) |
 | **Path-Tracing Renderer** | Multi-core BVH (`std::thread::scope`), next-event soft shadows, Schlick dielectric glass, rough metals, physical sky dome, smooth barycentric normals, ACES Filmic tone map, 3×3 edge-preserving bilateral denoiser |
-| **SIMD & Concurrency** | Hardware **ARM NEON SIMD** (`std::arch::aarch64`) on `aarch64` with portable fallback on `x86_64` |
+| **SIMD & Concurrency** | Hardware **ARM NEON SIMD** (`aarch64`) + **x86_64 SSE2 SIMD** (`aabb_hit4_simd`) + dynamic work-stealing `std::thread::scope` |
 | **Topological QA** | Machine-readable `V`, `F`, `WT` (watertight), `NM` (non-manifold edges), `B` (boundary edges), `S` (shells), `g` (Euler genus), `vol`, `area`, `bbox`, and pairwise near-miss gap warnings |
 | **Export & Animation** | Binary glTF 2.0 (`.glb`, Y-up PBR + smooth normals for **Blender, Three.js, Remotion, Unity, Godot**), binary `.stl` (3D printing), `.obj`, pure-Rust `.png`, and `.y4m` animation (`ffmpeg` → MP4) |
 | **Rigging (`pocket3d-rig`)** | Pure-MIT skeleton hierarchy, forward kinematics, and smoothstep keyframe rotation tracks |
@@ -156,8 +171,8 @@ flowchart LR
     CORE --> EXP["Exporters\n.glb (PBR) · .stl · .obj"]
     CORE --> REN["pocket3d-render\nMulti-Core BVH Path Tracer\nProcedural Shaders · Bilateral Denoiser\nPNG · Y4M -> FFmpeg MP4"]
     RIG["pocket3d-rig\nSkeleton · FK · Keyframes (MIT)"] --> CORE
-    MCP["pocket3d-mcp\nStdio JSON-RPC 2.0 (4 tools)"] --> LANG
-    CLI["pocket3d-cli (541 KB)\nspec · eval · inspect · render · bench · mcp"] --> MCP
+    MCP["pocket3d-mcp\nStdio JSON-RPC 2.0 (5 tools)"] --> LANG
+    CLI["pocket3d-cli (567.5-632 KB)\nspec · eval · inspect · render · bench · video-bench · mcp"] --> MCP
     CLI --> REN
     CLI --> EXP
 ```
@@ -177,7 +192,7 @@ flowchart LR
 
 | Platform | Architecture | Status | Details |
 |---|---|---:|---|
-| **Android** | `aarch64` (`arm64-v8a`) | **Supported (Primary)** | Prebuilt `541 KB` binary in [Release v0.2.0](https://github.com/Skbindas/pocket3d-rs/releases/tag/v0.2.0) with **ARM NEON**. |
+| **Android** | `aarch64` (`arm64-v8a`) | **Supported (Primary)** | Prebuilt `632 KB` binary (`v0.4.1`) with **ARM NEON** (v0.2.0 was `541 KB`). |
 | **Linux** | `x86_64` & `aarch64` (musl) | **Supported** | Static builds defined in [`.github/workflows/release.yml`](.github/workflows/release.yml) (works on servers & **Google Colab**). |
 | **Windows** | `x86_64` (`msvc`) | **Supported** | Native `pocket3d-windows-x86_64.exe` defined in release workflow. |
 | **macOS** | `aarch64` (Apple Silicon) & `x86_64` | **Supported** | Native Mach-O binaries with **ARM NEON** on M-series Macs. |
@@ -297,15 +312,9 @@ args = ["mcp"]
 
 ---
 
-## Enabling GitHub Actions CI
+## GitHub Actions CI
 
-Ready-to-run cross-platform CI (`ci.yml`) and release (`release.yml` — Android ARM64, Windows, Linux x64/ARM64, macOS ARM64/x64) workflows are stored in [`.github/workflows/`](.github/workflows/). To activate them with the `workflow` OAuth scope:
-
-```sh
-gh auth refresh -s workflow
-mkdir -p .github/workflows && mv .github/workflows/*.yml .github/workflows/
-git add -A && git commit -m "ci: activate cross-platform GitHub Actions" && git push
-```
+Cross-platform CI (`.github/workflows/ci.yml`) is active and runs `cargo test --workspace`, `cargo build --release --bin pocket3d`, and `pocket3d bench` on both `ubuntu-latest` and `macos-latest` on every push and pull request. Release workflow definitions live in `.github/workflows/release.yml`.
 
 ## License & Attribution
 

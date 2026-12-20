@@ -98,27 +98,32 @@ struct Bvh {
 }
 
 #[inline]
-fn hit_aabb(b: &Aabb, r: &Ray, t_max: f64) -> bool {
+fn hit_aabb_dist(b: &Aabb, r: &Ray, t_max: f64) -> Option<f64> {
     let tx0 = (b.min.x - r.orig.x) * r.inv_dir.x;
     let tx1 = (b.max.x - r.orig.x) * r.inv_dir.x;
     let (mut tmin, mut tmax) = if tx0 <= tx1 { (tx0, tx1) } else { (tx1, tx0) };
     if tmin < 0.0005 { tmin = 0.0005; }
     if tmax > t_max { tmax = t_max; }
-    if tmax < tmin { return false; }
+    if tmax < tmin { return None; }
 
     let ty0 = (b.min.y - r.orig.y) * r.inv_dir.y;
     let ty1 = (b.max.y - r.orig.y) * r.inv_dir.y;
     let (tymin, tymax) = if ty0 <= ty1 { (ty0, ty1) } else { (ty1, ty0) };
     if tymin > tmin { tmin = tymin; }
     if tymax < tmax { tmax = tymax; }
-    if tmax < tmin { return false; }
+    if tmax < tmin { return None; }
 
     let tz0 = (b.min.z - r.orig.z) * r.inv_dir.z;
     let tz1 = (b.max.z - r.orig.z) * r.inv_dir.z;
     let (tzmin, tzmax) = if tz0 <= tz1 { (tz0, tz1) } else { (tz1, tz0) };
     if tzmin > tmin { tmin = tzmin; }
     if tzmax < tmax { tmax = tzmax; }
-    tmax >= tmin
+    if tmax >= tmin { Some(tmin) } else { None }
+}
+
+#[inline]
+fn hit_aabb(b: &Aabb, r: &Ray, t_max: f64) -> bool {
+    hit_aabb_dist(b, r, t_max).is_some()
 }
 
 #[inline]
@@ -200,19 +205,21 @@ impl Bvh {
         if self.nodes.is_empty() {
             return None;
         }
-        let mut stack = [0usize; 64];
+        let mut stack = [(0usize, 0.0f64); 64];
+        let root_t = hit_aabb_dist(&self.nodes[0].bbox, r, f64::INFINITY)?;
         let mut sp = 1usize;
-        stack[0] = 0;
+        stack[0] = (0, root_t);
         let mut closest_t = f64::INFINITY;
         let mut best_uv = (0.0f64, 0.0f64);
         let mut best_tri: Option<&Tri> = None;
 
         while sp > 0 {
             sp -= 1;
-            let node = &self.nodes[stack[sp]];
-            if !hit_aabb(&node.bbox, r, closest_t) {
+            let (idx, node_t) = stack[sp];
+            if node_t >= closest_t {
                 continue;
             }
+            let node = &self.nodes[idx];
             if node.count > 0 {
                 for t in &self.tris[node.start..node.start + node.count] {
                     if let Some((d, u, v)) = hit_tri(t, r, closest_t) {
@@ -222,9 +229,30 @@ impl Bvh {
                     }
                 }
             } else if sp + 2 <= stack.len() {
-                stack[sp] = node.left;
-                stack[sp + 1] = node.right;
-                sp += 2;
+                let tl = hit_aabb_dist(&self.nodes[node.left].bbox, r, closest_t);
+                let tr = hit_aabb_dist(&self.nodes[node.right].bbox, r, closest_t);
+                match (tl, tr) {
+                    (Some(dl), Some(dr)) => {
+                        // Push farther child first so closer child pops first.
+                        if dl <= dr {
+                            stack[sp] = (node.right, dr);
+                            stack[sp + 1] = (node.left, dl);
+                        } else {
+                            stack[sp] = (node.left, dl);
+                            stack[sp + 1] = (node.right, dr);
+                        }
+                        sp += 2;
+                    }
+                    (Some(dl), None) => {
+                        stack[sp] = (node.left, dl);
+                        sp += 1;
+                    }
+                    (None, Some(dr)) => {
+                        stack[sp] = (node.right, dr);
+                        sp += 1;
+                    }
+                    (None, None) => {}
+                }
             }
         }
 
@@ -529,37 +557,53 @@ pub fn render_scene(scene: &Scene, width: u32, height: u32, samples: u32) -> Fra
     let half_h = (cam.fov_deg.to_radians() * 0.5).tan();
     let half_w = half_h * aspect;
 
-    let n_threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(height as usize).max(1);
-    let rows_per_chunk = (height as usize + n_threads - 1) / n_threads;
+    let max_threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(height as usize).max(1);
     let mut rgb = vec![0u8; (width * height * 3) as usize];
     let inv_spp = 1.0 / samples.max(1) as f64;
+    let w_usize = width as usize;
+    let row_stride = w_usize * 3;
+    let chunk_rows = 4usize;
 
     let srgb = srgb_lut();
+    // Dynamic work queue eliminates stragglers on hybrid P/E-core CPUs (Intel 12th gen, ARM big.LITTLE).
+    let work: std::sync::Mutex<Vec<(usize, &mut [u8])>> = std::sync::Mutex::new(
+        rgb.chunks_mut(chunk_rows * row_stride)
+            .enumerate()
+            .map(|(ci, band)| (ci * chunk_rows, band))
+            .collect(),
+    );
+    let work_ref = &work;
+    let bvh_ref = &bvh;
+    let mats_ref = &mats;
+    let lights_ref = &scene.lights;
+    let sky_ref = &scene.sky;
+    let spp = samples.max(1);
     thread::scope(|scope| {
-        for (chunk_idx, band) in rgb.chunks_mut(rows_per_chunk * width as usize * 3).enumerate() {
-            let y_start = chunk_idx * rows_per_chunk;
-            let bvh_ref = &bvh;
-            let mats_ref = &mats;
-            let lights_ref = &scene.lights;
-            let sky_ref = &scene.sky;
+        for _ in 0..max_threads {
             scope.spawn(move || {
-                let row_count = band.len() / (width as usize * 3);
-                for local_y in 0..row_count {
-                    let y = y_start + local_y;
-                    let mut rng = Rng(((y as u64).wrapping_mul(0x9E3779B97F4A7C15)) ^ 0xD1B54A32D192ED03);
-                    for x in 0..width as usize {
-                        let mut sum = Vec3::ZERO;
-                        for _s in 0..samples.max(1) {
-                            let u = ((x as f64 + rng.next_f64()) / width as f64) * 2.0 - 1.0;
-                            let v = 1.0 - ((y as f64 + rng.next_f64()) / height as f64) * 2.0;
-                            let dir = forward.add(right.mul(u * half_w)).add(up.mul(v * half_h));
-                            let ray = Ray::new(cam.pos, dir);
-                            sum = sum.add(trace(ray, bvh_ref, mats_ref, lights_ref, sky_ref, &mut rng, 4));
+                loop {
+                    let Some((y_start, band)) = work_ref.lock().unwrap().pop() else {
+                        break;
+                    };
+                    let row_count = band.len() / row_stride;
+                    for local_y in 0..row_count {
+                        let y = y_start + local_y;
+                        let mut rng = Rng(((y as u64).wrapping_mul(0x9E3779B97F4A7C15)) ^ 0xD1B54A32D192ED03);
+                        let row_off = local_y * row_stride;
+                        for x in 0..w_usize {
+                            let mut sum = Vec3::ZERO;
+                            for _s in 0..spp {
+                                let u = ((x as f64 + rng.next_f64()) / width as f64) * 2.0 - 1.0;
+                                let v = 1.0 - ((y as f64 + rng.next_f64()) / height as f64) * 2.0;
+                                let dir = forward.add(right.mul(u * half_w)).add(up.mul(v * half_h));
+                                let ray = Ray::new(cam.pos, dir);
+                                sum = sum.add(trace(ray, bvh_ref, mats_ref, lights_ref, sky_ref, &mut rng, 4));
+                            }
+                            let off = row_off + x * 3;
+                            band[off] = to_srgb_u8_lut(sum.x * inv_spp, srgb);
+                            band[off + 1] = to_srgb_u8_lut(sum.y * inv_spp, srgb);
+                            band[off + 2] = to_srgb_u8_lut(sum.z * inv_spp, srgb);
                         }
-                        let off = (local_y * width as usize + x) * 3;
-                        band[off] = to_srgb_u8_lut(sum.x * inv_spp, srgb);
-                        band[off + 1] = to_srgb_u8_lut(sum.y * inv_spp, srgb);
-                        band[off + 2] = to_srgb_u8_lut(sum.z * inv_spp, srgb);
                     }
                 }
             });
@@ -576,11 +620,12 @@ pub fn render_scene(scene: &Scene, width: u32, height: u32, samples: u32) -> Fra
     FrameBuffer { width, height, rgb }
 }
 
-/// Multi-core two-pass A-Trous edge-preserving wavelet denoiser with precomputed exp() LUT.
-/// Eliminates millions of transcendentals per 720p/1080p frame while preserving sharp edges.
+/// Multi-core two-pass A-Trous edge-preserving wavelet denoiser with precomputed exp() LUT
+/// and clamp-free interior row fast path.
 pub fn atrous_denoise(rgb: &mut [u8], w: usize, h: usize) {
-    let n_threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(h).max(1);
-    let rows_per_chunk = (h + n_threads - 1) / n_threads;
+    let max_threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let n_threads = ((w * h) / 40_000).clamp(1, max_threads).min(h).max(1);
+    let rows_per_chunk = h.div_ceil(n_threads);
     let mut tmp = vec![0u8; rgb.len()];
 
     for &(step, sigma_c) in &[(1usize, 22.0f32), (2usize, 16.0f32)] {
@@ -596,6 +641,7 @@ pub fn atrous_denoise(rgb: &mut [u8], w: usize, h: usize) {
 
         let src_ref: &[u8] = rgb;
         let lut_ref = &lut;
+        let step_bytes = step * 3;
         thread::scope(|scope| {
             for (ci, band) in tmp.chunks_mut(rows_per_chunk * w * 3).enumerate() {
                 let y_start = ci * rows_per_chunk;
@@ -603,39 +649,61 @@ pub fn atrous_denoise(rgb: &mut [u8], w: usize, h: usize) {
                     let rc = band.len() / (w * 3);
                     for ly in 0..rc {
                         let y = y_start + ly;
-                        for x in 0..w {
-                            let idx = (y * w + x) * 3;
-                            let cr = src_ref[idx] as i32;
-                            let cg = src_ref[idx + 1] as i32;
-                            let cb = src_ref[idx + 2] as i32;
-                            let (mut sr, mut sg, mut sb, mut sw) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-                            for dy in -1isize..=1 {
-                                let ny = (y as isize + dy * step as isize).clamp(0, h as isize - 1) as usize;
-                                let row_off = ny * w;
-                                for dx in -1isize..=1 {
-                                    let nx = (x as isize + dx * step as isize).clamp(0, w as isize - 1) as usize;
-                                    let ni = (row_off + nx) * 3;
-                                    let nr = src_ref[ni] as i32;
-                                    let ng = src_ref[ni + 1] as i32;
-                                    let nb = src_ref[ni + 2] as i32;
-                                    let dr = nr - cr;
-                                    let dg = ng - cg;
-                                    let db = nb - cb;
-                                    let dc = (dr * dr + dg * dg + db * db) as f32;
-                                    let li = ((dc * inv_step) as usize).min(511);
-                                    let sp = if dx == 0 && dy == 0 { 1.0 } else if dx == 0 || dy == 0 { 0.65 } else { 0.42 };
-                                    let wt = sp * lut_ref[li];
-                                    sr += nr as f32 * wt;
-                                    sg += ng as f32 * wt;
-                                    sb += nb as f32 * wt;
-                                    sw += wt;
+                        let out_row = ly * w * 3;
+                        if y >= step && y + step < h && w > step * 2 {
+                            let r_m = (y - step) * w * 3;
+                            let r_0 = y * w * 3;
+                            let r_p = (y + step) * w * 3;
+                            let rows = [r_m, r_0, r_p];
+                            // Fast interior pixels: zero clamping/bounds math
+                            for x in step..(w - step) {
+                                let xb = x * 3;
+                                let idx = r_0 + xb;
+                                let cr = src_ref[idx] as i32;
+                                let cg = src_ref[idx + 1] as i32;
+                                let cb = src_ref[idx + 2] as i32;
+                                let (mut sr, mut sg, mut sb, mut sw) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                                for (ri, &ro) in rows.iter().enumerate() {
+                                    let is_yc = ri == 1;
+                                    let cols = [xb - step_bytes, xb, xb + step_bytes];
+                                    for (ci2, &cb_off) in cols.iter().enumerate() {
+                                        let ni = ro + cb_off;
+                                        let nr = src_ref[ni] as i32;
+                                        let ng = src_ref[ni + 1] as i32;
+                                        let nb = src_ref[ni + 2] as i32;
+                                        let dr = nr - cr;
+                                        let dg = ng - cg;
+                                        let db = nb - cb;
+                                        let dc = (dr * dr + dg * dg + db * db) as f32;
+                                        let li = ((dc * inv_step) as usize).min(511);
+                                        let sp = if is_yc && ci2 == 1 {
+                                            1.0
+                                        } else if is_yc || ci2 == 1 {
+                                            0.65
+                                        } else {
+                                            0.42
+                                        };
+                                        let wt = sp * lut_ref[li];
+                                        sr += nr as f32 * wt;
+                                        sg += ng as f32 * wt;
+                                        sb += nb as f32 * wt;
+                                        sw += wt;
+                                    }
                                 }
+                                let inv = 1.0 / sw.max(1e-6);
+                                let out = out_row + xb;
+                                band[out] = (sr * inv).clamp(0.0, 255.0) as u8;
+                                band[out + 1] = (sg * inv).clamp(0.0, 255.0) as u8;
+                                band[out + 2] = (sb * inv).clamp(0.0, 255.0) as u8;
                             }
-                            let inv = 1.0 / sw.max(1e-6);
-                            let out = (ly * w + x) * 3;
-                            band[out] = (sr * inv).clamp(0.0, 255.0) as u8;
-                            band[out + 1] = (sg * inv).clamp(0.0, 255.0) as u8;
-                            band[out + 2] = (sb * inv).clamp(0.0, 255.0) as u8;
+                            // Border columns on interior rows
+                            for x in (0..step).chain((w - step)..w) {
+                                atrous_pixel_clamped(src_ref, band, lut_ref, w, h, step, inv_step, x, y, out_row);
+                            }
+                        } else {
+                            for x in 0..w {
+                                atrous_pixel_clamped(src_ref, band, lut_ref, w, h, step, inv_step, x, y, out_row);
+                            }
                         }
                     }
                 });
@@ -645,10 +713,59 @@ pub fn atrous_denoise(rgb: &mut [u8], w: usize, h: usize) {
     }
 }
 
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn atrous_pixel_clamped(
+    src_ref: &[u8],
+    band: &mut [u8],
+    lut_ref: &[f32; 512],
+    w: usize,
+    h: usize,
+    step: usize,
+    inv_step: f32,
+    x: usize,
+    y: usize,
+    out_row: usize,
+) {
+    let idx = (y * w + x) * 3;
+    let cr = src_ref[idx] as i32;
+    let cg = src_ref[idx + 1] as i32;
+    let cb = src_ref[idx + 2] as i32;
+    let (mut sr, mut sg, mut sb, mut sw) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    for dy in -1isize..=1 {
+        let ny = (y as isize + dy * step as isize).clamp(0, h as isize - 1) as usize;
+        let row_off = ny * w;
+        for dx in -1isize..=1 {
+            let nx = (x as isize + dx * step as isize).clamp(0, w as isize - 1) as usize;
+            let ni = (row_off + nx) * 3;
+            let nr = src_ref[ni] as i32;
+            let ng = src_ref[ni + 1] as i32;
+            let nb = src_ref[ni + 2] as i32;
+            let dr = nr - cr;
+            let dg = ng - cg;
+            let db = nb - cb;
+            let dc = (dr * dr + dg * dg + db * db) as f32;
+            let li = ((dc * inv_step) as usize).min(511);
+            let sp = if dx == 0 && dy == 0 { 1.0 } else if dx == 0 || dy == 0 { 0.65 } else { 0.42 };
+            let wt = sp * lut_ref[li];
+            sr += nr as f32 * wt;
+            sg += ng as f32 * wt;
+            sb += nb as f32 * wt;
+            sw += wt;
+        }
+    }
+    let inv = 1.0 / sw.max(1e-6);
+    let out = out_row + x * 3;
+    band[out] = (sr * inv).clamp(0.0, 255.0) as u8;
+    band[out + 1] = (sg * inv).clamp(0.0, 255.0) as u8;
+    band[out + 2] = (sb * inv).clamp(0.0, 255.0) as u8;
+}
+
 /// Multi-core soft highlight bloom pass for glowing bulbs, metallic glints, and bright skies.
 pub fn apply_bloom(rgb: &mut [u8], w: usize, h: usize, strength: f32) {
-    let n_threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(h).max(1);
-    let rows_per_chunk = (h + n_threads - 1) / n_threads;
+    let max_threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let n_threads = ((w * h) / 40_000).clamp(1, max_threads).min(h).max(1);
+    let rows_per_chunk = h.div_ceil(n_threads);
     let mut glow = vec![0.0f32; w * h * 3];
     let src_ref: &[u8] = rgb;
     thread::scope(|scope| {
@@ -776,7 +893,7 @@ pub fn write_mp4_ffmpeg_audio(
     }
     let status = child.wait()?;
     if !status.success() {
-        return Err(io::Error::new(io::ErrorKind::Other, "ffmpeg exited with non-zero status"));
+        return Err(io::Error::other("ffmpeg exited with non-zero status"));
     }
     Ok(())
 }
@@ -796,12 +913,12 @@ pub fn blend_frames(subframes: &[FrameBuffer]) -> FrameBuffer {
     let n = subframes[0].rgb.len();
     let inv = 1.0 / subframes.len() as f32;
     let mut rgb = vec![0u8; n];
-    for i in 0..n {
+    for (i, slot) in rgb.iter_mut().enumerate().take(n) {
         let mut s = 0.0f32;
         for sf in subframes {
             s += sf.rgb[i] as f32;
         }
-        rgb[i] = (s * inv).clamp(0.0, 255.0) as u8;
+        *slot = (s * inv).clamp(0.0, 255.0) as u8;
     }
     FrameBuffer { width: subframes[0].width, height: subframes[0].height, rgb }
 }
