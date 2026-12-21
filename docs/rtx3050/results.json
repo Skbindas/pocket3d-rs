@@ -1,0 +1,25 @@
+{
+  "source": "7a5c353381d6a17811033482622429486b4c3aac",
+  "date": "2026-12-21",
+  "driver": "617.42",
+  "measurements": {
+    "cpu_ms": 15132.05,
+    "warm_ms": 2935.2,
+    "ms": [
+      767.0,
+      1179.19,
+      1350.44,
+      1335.13,
+      1242.09
+    ],
+    "median": 1242.09,
+    "stream": {
+      "codec_name": "h264",
+      "width": 1280,
+      "height": 720,
+      "nb_read_frames": "12"
+    },
+    "input_sha": "2d72a87e5488499f4d0d8186aa2e8efc6e7d63878ae667b20f14ca754af73210",
+    "ffmpeg": "9.0.2-full_build-www.gyan.dev"
+  }
+}
